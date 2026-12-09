@@ -142,6 +142,33 @@ export interface paths {
         patch: operations["update_event_events__event_id__patch"];
         trace?: never;
     };
+    "/public/events/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Public Event
+         * @description GET /public/events/{token} (AC-019, AC-020, AC-021): a guest's view of an event.
+         *
+         *     Looked up by its public token only, never its id, and open to anyone (no
+         *     sign-in, AC-019). date and time are already kept exactly as the organiser
+         *     entered them in the event's own timezone (never converted to UTC), so they are
+         *     returned verbatim (AC-019). Nothing about RSVPs (counts, names, emails) is ever
+         *     read or exposed here (AC-020, NFR-008). An unknown token gets the same
+         *     not-found message as any other lookup failure (AC-021).
+         */
+        get: operations["get_public_event_public_events__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -287,6 +314,28 @@ export interface components {
         LoginResponse: {
             /** Token */
             token: string;
+        };
+        /**
+         * PublicEventResponse
+         * @description What GET /public/events/{token} returns: everything a guest needs to read the
+         *     event and decide whether to RSVP, with the date and time shown in the event's own
+         *     timezone (AC-019) and nothing about who else has responded (AC-020).
+         */
+        PublicEventResponse: {
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /** Location */
+            location: string;
+            /** Date */
+            date: string;
+            /** Time */
+            time: string;
+            /** Timezone */
+            timezone: string;
+            /** Isopen */
+            isOpen: boolean;
         };
         /**
          * SignInRequest
@@ -686,6 +735,44 @@ export interface operations {
                 content?: never;
             };
             /** @description Event not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_public_event_public_events__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicEventResponse"];
+                };
+            };
+            /** @description This event could not be found. */
             404: {
                 headers: {
                     [name: string]: unknown;

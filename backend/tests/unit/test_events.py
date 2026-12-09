@@ -19,6 +19,7 @@ from app.errors import (
     EVENT_NOT_FOUND,
     EVENT_START_IN_PAST,
     EVENT_TITLE_TOO_LONG,
+    PUBLIC_EVENT_NOT_FOUND,
 )
 from app.models import Event, Rsvp
 from app.routers.events import (
@@ -26,6 +27,7 @@ from app.routers.events import (
     delete_event,
     event_starts_in_the_future,
     get_event,
+    get_public_event,
     list_events,
     update_event,
     validate_event_fields,
@@ -377,3 +379,50 @@ def test_ac018_another_organisers_events_never_appear(db_session: Session) -> No
     results = list_events(mine, db_session)
 
     assert [event.title for event in results] == ["Mine"]
+
+
+def test_ac019_public_lookup_returns_the_full_event_in_its_own_timezone(
+    db_session: Session,
+) -> None:
+    organiser = _organiser(db_session)
+    created = create_event(_valid_request(title="Annual Tea Party"), organiser, db_session)
+
+    public = get_public_event(created.public_token, db_session)
+
+    assert public.title == "Annual Tea Party"
+    assert public.date == FUTURE_DATE
+    assert public.time == FUTURE_TIME
+    assert public.timezone == TIMEZONE
+    assert public.location == "123 Main St, Springfield"
+    assert public.description == "A night of fundraising and fun"
+
+
+def test_ac020_public_lookup_never_includes_attendee_data(db_session: Session) -> None:
+    organiser = _organiser(db_session)
+    created = create_event(_valid_request(), organiser, db_session)
+    db_session.add(
+        Rsvp(
+            id=str(uuid4()),
+            event_id=created.id,
+            name="Maria",
+            email="maria@example.com",
+            response="yes",
+            extra_guests=0,
+        )
+    )
+    db_session.commit()
+
+    public = get_public_event(created.public_token, db_session)
+
+    body = public.model_dump()
+    assert "Maria" not in str(body)
+    assert "maria@example.com" not in str(body)
+    assert not hasattr(public, "yes_count")
+    assert not hasattr(public, "attendee_count")
+
+
+def test_ac021_public_lookup_of_an_unknown_token_is_refused(db_session: Session) -> None:
+    with pytest.raises(HTTPException) as excinfo:
+        get_public_event("no-such-token", db_session)
+
+    assert excinfo.value.status_code == PUBLIC_EVENT_NOT_FOUND[0]

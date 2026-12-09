@@ -424,6 +424,52 @@
         }
       }
     },
+    "/public/events/{token}": {
+      "get": {
+        "tags": [
+          "Public Events"
+        ],
+        "summary": "Get Public Event",
+        "description": "GET /public/events/{token} (AC-019, AC-020, AC-021): a guest's view of an event.\n\nLooked up by its public token only, never its id, and open to anyone (no\nsign-in, AC-019). date and time are already kept exactly as the organiser\nentered them in the event's own timezone (never converted to UTC), so they are\nreturned verbatim (AC-019). Nothing about RSVPs (counts, names, emails) is ever\nread or exposed here (AC-020, NFR-008). An unknown token gets the same\nnot-found message as any other lookup failure (AC-021).",
+        "operationId": "get_public_event_public_events__token__get",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicEventResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This event could not be found."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -771,6 +817,56 @@
           "token"
         ],
         "title": "LoginResponse"
+      },
+      "PublicEventResponse": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "time": {
+            "type": "string",
+            "title": "Time"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "isOpen": {
+            "type": "boolean",
+            "title": "Isopen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "location",
+          "date",
+          "time",
+          "timezone",
+          "isOpen"
+        ],
+        "title": "PublicEventResponse",
+        "description": "What GET /public/events/{token} returns: everything a guest needs to read the\nevent and decide whether to RSVP, with the date and time shown in the event's own\ntimezone (AC-019) and nothing about who else has responded (AC-020)."
       },
       "SignInRequest": {
         "properties": {

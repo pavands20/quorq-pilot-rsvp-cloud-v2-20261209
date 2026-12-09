@@ -119,6 +119,23 @@ class EventResponse(ApiModel):
     public_token: str
 
 
+class PublicEventResponse(ApiModel):
+    """What GET /public/events/{token} returns: everything a guest needs to read the
+    event and decide whether to RSVP, with the date and time shown in the event's own
+    timezone (AC-019) and nothing about who else has responded (AC-020).
+    """
+
+    title: str
+    description: str | None = None
+    location: str
+    date: str
+    time: str
+    timezone: str
+    # Whether the organiser is still accepting RSVPs (FR-8): guests see this instead
+    # of any count, so the page can explain a closed event without naming anyone.
+    is_open: bool
+
+
 class EventSummary(ApiModel):
     """One entry of GET /events: an owned event's date, title and its Yes/No/Maybe
     response counts (AC-017), listed upcoming first then past (AC-018 keeps this to

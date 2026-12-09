@@ -24,9 +24,16 @@ from app.errors import (
     EVENT_NOT_FOUND,
     EVENT_START_IN_PAST,
     EVENT_TITLE_TOO_LONG,
+    PUBLIC_EVENT_NOT_FOUND,
 )
 from app.models import Event, User
-from app.schemas import EventCreateRequest, EventResponse, EventSummary, EventUpdateRequest
+from app.schemas import (
+    EventCreateRequest,
+    EventResponse,
+    EventSummary,
+    EventUpdateRequest,
+    PublicEventResponse,
+)
 
 
 def _owned_event(session: Session, user: User, event_id: str) -> Event:
@@ -270,3 +277,42 @@ def delete_event(
     event = _owned_event(session, user, event_id)
     session.delete(event)
     session.commit()
+
+
+# Separate from `router` above: a guest reaches this by its public token, never by
+# the event's id, and signs in to nothing (AC-019). Mounted on its own prefix so its
+# path sits beside `/events` rather than under it.
+public_router = APIRouter(prefix="/public/events", tags=["Public Events"])
+
+
+@public_router.get(
+    "/{token}",
+    responses={
+        PUBLIC_EVENT_NOT_FOUND[0]: {"description": PUBLIC_EVENT_NOT_FOUND[1]},
+    },
+)
+def get_public_event(
+    token: str,
+    session: Annotated[Session, Depends(get_db)],
+) -> PublicEventResponse:
+    """GET /public/events/{token} (AC-019, AC-020, AC-021): a guest's view of an event.
+
+    Looked up by its public token only, never its id, and open to anyone (no
+    sign-in, AC-019). date and time are already kept exactly as the organiser
+    entered them in the event's own timezone (never converted to UTC), so they are
+    returned verbatim (AC-019). Nothing about RSVPs (counts, names, emails) is ever
+    read or exposed here (AC-020, NFR-008). An unknown token gets the same
+    not-found message as any other lookup failure (AC-021).
+    """
+    event = session.scalars(select(Event).where(Event.public_token == token)).first()
+    if event is None:
+        raise HTTPException(*PUBLIC_EVENT_NOT_FOUND)
+    return PublicEventResponse(
+        title=event.title,
+        description=event.description,
+        location=event.location,
+        date=event.date,
+        time=event.time,
+        timezone=event.timezone,
+        is_open=True,
+    )

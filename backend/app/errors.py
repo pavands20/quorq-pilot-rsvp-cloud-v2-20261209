@@ -76,3 +76,9 @@ EVENT_NOT_FOUND = (
     status.HTTP_404_NOT_FOUND,
     "Event not found.",
 )
+
+# GET /public/events/{token} (AC-021): no event has this public token.
+PUBLIC_EVENT_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "This event could not be found.",
+)
