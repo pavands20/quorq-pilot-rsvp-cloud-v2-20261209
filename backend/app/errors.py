@@ -25,3 +25,16 @@ SIGNUP_EMAIL_ALREADY_REGISTERED = (
     status.HTTP_409_CONFLICT,
     "This email is already registered.",
 )
+
+# POST /auth/signin (AC-005, NFR-006): the email is unknown or the password does not
+# match it. The same message and status for both, so neither is revealed.
+SIGNIN_INVALID_CREDENTIALS = (
+    status.HTTP_401_UNAUTHORIZED,
+    "Incorrect email or password.",
+)
+
+# POST /auth/signin (AC-005, NFR-003): the password field is empty.
+SIGNIN_PASSWORD_REQUIRED = (
+    status.HTTP_400_BAD_REQUEST,
+    "The password field is invalid: it is required.",
+)

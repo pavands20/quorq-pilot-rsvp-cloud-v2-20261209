@@ -2,8 +2,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { clearSessionToken, getSessionToken } from "@/lib/api";
+import { clearSessionToken, getSessionToken, setSessionToken } from "@/lib/api";
 
+import App from "@/App";
 import Screen from "./SignIn";
 
 const mockPost = vi.fn();
@@ -113,5 +114,102 @@ describe("SignIn screen: sign-up", () => {
     expect(await screen.findByText("This email is already registered.")).toBeInTheDocument();
     expect(screen.queryByRole("status")).toBeNull();
     expect(getSessionToken()).toBeNull();
+  });
+});
+
+describe("SignIn screen: sign-in", () => {
+  it("[AC-004] signs the organiser in, stores the session token, and reaches My Events", async () => {
+    mockPost.mockResolvedValue({
+      data: { token: "a-session-token" },
+      error: undefined,
+      response: { status: 200 },
+    });
+    render(
+      <MemoryRouter initialEntries={["/sign-in"]}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "organiser@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "correct-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("Signed in as organiser@example.com"),
+    );
+    expect(mockPost).toHaveBeenCalledWith("/auth/signin", {
+      body: { email: "organiser@example.com", password: "correct-password" },
+    });
+    expect(getSessionToken()).toBe("a-session-token");
+
+    fireEvent.click(screen.getByRole("button", { name: "Go to my events" }));
+    expect(await screen.findByRole("link", { name: "My Events" })).toBeInTheDocument();
+  });
+
+  it("[AC-005] refuses a wrong email or password with a generic message, without starting a session", async () => {
+    mockPost.mockResolvedValue({
+      data: undefined,
+      error: { detail: "Incorrect email or password." },
+      response: { status: 401 },
+    });
+    renderScreen();
+
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "organiser@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "wrong-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Incorrect email or password.");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(getSessionToken()).toBeNull();
+  });
+});
+
+describe("Organiser pages: session guard and sign-out (AC-006)", () => {
+  it("[AC-006] sends a visitor with no session to sign in instead of My Events", () => {
+    render(
+      <MemoryRouter initialEntries={["/events"]}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole("link", { name: "My Events" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("[AC-006] signing out ends the session and the organiser can no longer reach My Events", async () => {
+    setSessionToken("a-session-token");
+    mockPost.mockResolvedValue({
+      data: { revoked: true },
+      error: undefined,
+      response: { status: 200 },
+    });
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/events"]}>
+        <App />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("link", { name: "My Events" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Sign out/ }));
+
+    await waitFor(() => expect(getSessionToken()).toBeNull());
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+    unmount();
+
+    render(
+      <MemoryRouter initialEntries={["/events"]}>
+        <App />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("link", { name: "My Events" })).toBeNull();
   });
 });

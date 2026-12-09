@@ -46,3 +46,22 @@ class SignupResponse(ApiModel):
 
     id: str
     token: str
+
+
+class SignInRequest(ApiModel):
+    """What POST /auth/signin takes: an email and a password to check (AC-004, AC-005)."""
+
+    email: str
+    password: str
+
+
+class SignInResponse(ApiModel):
+    """What POST /auth/signin returns: an opaque session token (AC-004)."""
+
+    token: str
+
+
+class SignOutResponse(ApiModel):
+    """What POST /auth/signout returns: confirmation that the session is revoked (AC-006)."""
+
+    revoked: bool

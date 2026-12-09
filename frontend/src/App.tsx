@@ -5,6 +5,14 @@ import Events from "@/screens/Events";
 import EventForm from "@/screens/EventForm";
 import EventDetail from "@/screens/EventDetail";
 import PublicEvent from "@/screens/PublicEvent";
+import { getSessionToken } from "@/lib/api";
+
+// Organiser pages require a valid session (AC-006, NFR-005): without one, every
+// route behind this guard sends the visitor back to sign in instead of rendering.
+function RequireSession() {
+  if (!getSessionToken()) return <Navigate to="/sign-in" replace />;
+  return <Outlet />;
+}
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   [
@@ -57,10 +65,12 @@ export default function App() {
     <Routes>
       <Route path="/sign-in" element={<SignIn />} />
       <Route element={<Shell />}>
-        <Route path="/events" element={<Events />} />
-        <Route path="/event-form" element={<EventForm />} />
-        <Route path="/event-detail" element={<EventDetail />} />
         <Route path="/public-event" element={<PublicEvent />} />
+        <Route element={<RequireSession />}>
+          <Route path="/events" element={<Events />} />
+          <Route path="/event-form" element={<EventForm />} />
+          <Route path="/event-detail" element={<EventDetail />} />
+        </Route>
       </Route>
       <Route path="*" element={<Navigate to="/sign-in" replace />} />
     </Routes>

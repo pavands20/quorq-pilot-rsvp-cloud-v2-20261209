@@ -1,5 +1,5 @@
 // @ts-nocheck -- generated from the approved design under its JS runtime contract; not hand-written TypeScript.
-/* eslint-disable @typescript-eslint/no-unused-vars */
+
 import React from "react";
 
 import { api } from "@/api/client";
@@ -68,6 +68,7 @@ export default function Screen() {
   const [showPassword, setShowPassword] = React.useState(false);
   const [emailError, setEmailError] = React.useState("");
   const [passwordError, setPasswordError] = React.useState("");
+  const [formError, setFormError] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const rule = `2px solid ${brand.primaryColor}`;
   const field = { border: rule, borderRadius: brand.radius, height: 44 };
@@ -76,11 +77,24 @@ export default function Screen() {
   const submit = async (e) => {
     e.preventDefault();
     if (!signingUp) {
-      const typed = email.trim().toLowerCase();
-      const passwordProblem = password.length < 8 ? "Email or password is not correct." : "";
       setEmailError("");
-      setPasswordError(passwordProblem);
-      if (!passwordProblem) setSignedIn(true);
+      setPasswordError("");
+      setFormError("");
+      setSubmitting(true);
+      const { data, error } = await api.POST("/auth/signin", {
+        body: { email: email.trim(), password },
+      });
+      setSubmitting(false);
+
+      if (error) {
+        // Never names which of email/password was wrong (AC-005, NFR-006): the
+        // backend's message is already the same generic text for both cases.
+        setFormError(signupErrorMessage(error));
+        return;
+      }
+
+      setSessionToken(data.token);
+      setSignedIn(true);
       return;
     }
 
@@ -155,6 +169,15 @@ export default function Screen() {
             </div>
           ) : (
             <form className="mt-10 space-y-5" onSubmit={submit}>
+              {!signingUp && formError ? (
+                <p
+                  role="alert"
+                  className="px-4 py-3 text-sm font-semibold"
+                  style={{ border: rule, color: brand.accentColor }}
+                >
+                  {formError}
+                </p>
+              ) : null}
               <div className="space-y-2">
                 <label
                   htmlFor="corp-email"

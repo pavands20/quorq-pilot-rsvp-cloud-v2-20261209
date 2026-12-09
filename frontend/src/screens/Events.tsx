@@ -6,6 +6,8 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
+import { clearSessionToken } from "@/lib/api";
 
 const { Button, Input, Label, Table, THead, TBody, TR, TH, TD, Tabs, Stat, Empty } = UI;
 
@@ -153,9 +155,19 @@ export default function Screen() {
   const [notice, setNotice] = React.useState(null);
   const [loadState, setLoadState] = React.useState("ready"); // ready | loading | stale
   const [synced, setSynced] = React.useState("4 min ago");
+  const [signingOut, setSigningOut] = React.useState(false);
   const attempts = React.useRef(0);
   const timer = React.useRef(null);
   const confirmRef = React.useRef(null);
+
+  async function signOut() {
+    setSigningOut(true);
+    // The session ends either way (AC-006): if the server call fails, the
+    // organiser still loses their local token and must sign in again.
+    await api.POST("/auth/signout", {});
+    clearSessionToken();
+    navigate("sign-in");
+  }
 
   React.useEffect(() => () => clearTimeout(timer.current), []);
   React.useEffect(() => {
@@ -262,7 +274,8 @@ export default function Screen() {
                 type="button"
                 className={`${btnBase} bg-white`}
                 style={{ borderColor: ink, color: ink, borderRadius: brand.radius }}
-                onClick={() => navigate("sign-in")}
+                onClick={signOut}
+                disabled={signingOut}
               >
                 <Icons.User className="h-4 w-4" aria-hidden="true" />
                 Sign out
