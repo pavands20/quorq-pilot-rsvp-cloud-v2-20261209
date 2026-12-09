@@ -3,6 +3,13 @@
 > Maintained by QuorQ AI SDLC. Text between `sdlc:auto` markers is regenerated; anything outside them is yours and is kept.
 
 <!-- sdlc:auto:start releases -->
+## 949efea10860 — 2026-12-09
+
+**Commit:** `949efea`
+
+**Delivered:**
+- US-015: Export guest list as CSV
+
 ## e67fd296a6d2 — 2026-12-09
 
 **Commit:** `e67fd29`
