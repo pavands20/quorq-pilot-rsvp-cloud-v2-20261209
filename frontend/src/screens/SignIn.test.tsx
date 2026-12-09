@@ -8,8 +8,15 @@ import App from "@/App";
 import Screen from "./SignIn";
 
 const mockPost = vi.fn();
+// The session guard (US-003) checks `/auth/me` before an organiser page renders;
+// these tests are about sign-in/sign-up/sign-out, so the session it finds is always
+// valid unless a test says otherwise.
 vi.mock("@/api/client", () => ({
-  api: { POST: (...args: unknown[]) => mockPost(...args) },
+  api: {
+    POST: (...args: unknown[]) => mockPost(...args),
+    GET: () =>
+      Promise.resolve({ data: { id: "org_1" }, error: undefined, response: { status: 200 } }),
+  },
 }));
 
 function renderScreen() {

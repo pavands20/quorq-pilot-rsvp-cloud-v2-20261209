@@ -5,14 +5,7 @@ import Events from "@/screens/Events";
 import EventForm from "@/screens/EventForm";
 import EventDetail from "@/screens/EventDetail";
 import PublicEvent from "@/screens/PublicEvent";
-import { getSessionToken } from "@/lib/api";
-
-// Organiser pages require a valid session (AC-006, NFR-005): without one, every
-// route behind this guard sends the visitor back to sign in instead of rendering.
-function RequireSession() {
-  if (!getSessionToken()) return <Navigate to="/sign-in" replace />;
-  return <Outlet />;
-}
+import { RequireSession } from "@/lib/session-guard";
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   [
