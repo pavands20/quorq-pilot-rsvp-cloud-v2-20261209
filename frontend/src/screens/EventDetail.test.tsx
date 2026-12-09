@@ -62,6 +62,57 @@ afterEach(() => {
 });
 
 describe("EventDetail screen", () => {
+  it("[AC-037] downloads the guest list CSV for this event", async () => {
+    mockGet.mockImplementation((path: string) => {
+      if (path === "/events/{event_id}/rsvps.csv") {
+        return Promise.resolve({
+          data: "name,email,response,extra_guests,answered_at\nNadia Rahimi,nadia.rahimi@fastmail.com,yes,2,2026-12-08T19:42:00Z\n",
+          error: undefined,
+          response: { status: 200 },
+        });
+      }
+      return Promise.resolve(GUEST_LIST_RESPONSE);
+    });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const createObjectURL = vi.fn().mockReturnValue("blob:mock");
+    const revokeObjectURL = vi.fn();
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+
+    renderScreen();
+    await screen.findByText("Nadia Rahimi");
+
+    fireEvent.click(screen.getByRole("button", { name: /Download CSV/ }));
+
+    await waitFor(() =>
+      expect(mockGet).toHaveBeenCalledWith("/events/{event_id}/rsvps.csv", {
+        params: { path: { event_id: "evt_8812" } },
+      }),
+    );
+    await waitFor(() => expect(clickSpy).toHaveBeenCalled());
+    expect(screen.getByText("Guest list downloaded.")).toBeInTheDocument();
+
+    clickSpy.mockRestore();
+  });
+
+  it("[AC-037] shows an error and does not download when the export fails", async () => {
+    mockGet.mockImplementation((path: string) => {
+      if (path === "/events/{event_id}/rsvps.csv") {
+        return Promise.resolve({
+          data: undefined,
+          error: { detail: "Event not found." },
+          response: { status: 404 },
+        });
+      }
+      return Promise.resolve(GUEST_LIST_RESPONSE);
+    });
+    renderScreen();
+    await screen.findByText("Nadia Rahimi");
+
+    fireEvent.click(screen.getByRole("button", { name: /Download CSV/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Event not found.");
+  });
+
   it("[AC-014] asks for confirmation before anything is removed", () => {
     renderScreen();
 

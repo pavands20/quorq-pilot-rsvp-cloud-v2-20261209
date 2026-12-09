@@ -78,6 +78,8 @@ export default function Screen() {
   const [notice, setNotice] = React.useState("");
   const [rsvpBusy, setRsvpBusy] = React.useState(false);
   const [rsvpError, setRsvpError] = React.useState("");
+  const [csvBusy, setCsvBusy] = React.useState(false);
+  const [csvError, setCsvError] = React.useState("");
   const cancelRef = React.useRef(null);
 
   // Guest list state (AC-034, AC-035): loaded through the generated client, scoped to
@@ -136,6 +138,33 @@ export default function Screen() {
         ? "RSVPs reopened. Guests can answer again."
         : "RSVPs closed. The guest page stopped accepting answers.",
     );
+  }
+
+  // Downloads the guest list as a CSV through the generated client (AC-037): name,
+  // email, response, extra guests and answer time for this event only.
+  async function downloadCsv() {
+    setCsvBusy(true);
+    setCsvError("");
+    const { data, error } = await api.GET("/events/{event_id}/rsvps.csv", {
+      params: { path: { event_id: eventId } },
+    });
+    setCsvBusy(false);
+    if (error) {
+      setCsvError(
+        typeof error === "object" && typeof error.detail === "string"
+          ? error.detail
+          : "The guest list could not be exported.",
+      );
+      return;
+    }
+    const blob = new Blob([String(data)], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "guest-list.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+    setNotice("Guest list downloaded.");
   }
 
   // Deletes the event through the generated client (AC-015); another organiser's
@@ -458,17 +487,20 @@ export default function Screen() {
                     {known ? rows.length + " answers, newest first" : "Answers for this event only"}
                   </p>
                 </div>
-                <Button
-                  disabled={!known || rows.length === 0}
-                  onClick={() =>
-                    setNotice(
-                      "Downloaded winter-supper-guests.csv with " + rows.length + " answers.",
-                    )
-                  }
-                >
+                <Button disabled={!known || rows.length === 0 || csvBusy} onClick={downloadCsv}>
                   <Download size={14} aria-hidden="true" /> Download CSV
                 </Button>
               </div>
+
+              {csvError ? (
+                <p
+                  role="alert"
+                  className="flex items-center gap-2 text-sm"
+                  style={{ color: brand.accentColor }}
+                >
+                  <AlertCircle size={14} aria-hidden="true" /> {csvError}
+                </p>
+              ) : null}
 
               <div
                 role="group"
