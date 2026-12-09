@@ -8,9 +8,52 @@ import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { api } from "@/api/client";
 
-const { Table, THead, TBody, TR, TH, TD, Empty } = UI;
+const { Table, THead, TBody, TR, TH, TD, Empty, Button, Input, Label } = UI;
 
-const { Check, X, AlertCircle } = Icons;
+const { Check, X, AlertCircle, CheckCircle } = Icons;
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const RSVP_EMPTY = { name: "", email: "", response: "", extraGuests: "0" };
+
+// Local checks for what the RSVP form must get right before it is even sent
+// (AC-023, AC-024, AC-025, NFR-003): a name, a valid-format email, and a chosen
+// response. Extra guests only applies to a Yes answer; No and Maybe never send it.
+function validateRsvp(v) {
+  const errors = {};
+  if (!v.name.trim()) errors.name = "Enter your name.";
+
+  const email = v.email.trim();
+  if (!email) errors.email = "Enter your email address.";
+  else if (!EMAIL_RE.test(email)) errors.email = "Enter a valid email address.";
+
+  if (!v.response) errors.response = "Choose a response: Yes, No or Maybe.";
+
+  if (v.response === "yes") {
+    const guests = v.extraGuests.trim();
+    if (guests !== "") {
+      const n = Number(guests);
+      if (!/^\d+$/.test(guests) || n < 0 || n > 5)
+        errors.extraGuests = "Extra guests must be a whole number from 0 to 5.";
+    }
+  }
+  return errors;
+}
+
+function fieldFromRsvpMessage(message) {
+  if (/email/i.test(message)) return "email";
+  if (/extra guests/i.test(message)) return "extraGuests";
+  if (/response/i.test(message)) return "response";
+  if (/name/i.test(message)) return "name";
+  return undefined;
+}
+
+function rsvpErrorMessage(error) {
+  if (error && typeof error === "object" && typeof error.detail === "string") {
+    return error.detail;
+  }
+  return "Something went wrong. Please try again.";
+}
 
 // Public event page (US-008): anyone with the link reads an event's details, in its
 // own timezone, with no attendee data of any kind and no sign-in (AC-019, AC-020).
@@ -28,6 +71,12 @@ export default function Screen() {
   // loading | ready | missing | error
   const [status, setStatus] = React.useState("loading");
   const [event, setEvent] = React.useState(null);
+
+  const [rsvpValues, setRsvpValues] = React.useState(RSVP_EMPTY);
+  const [rsvpErrors, setRsvpErrors] = React.useState({});
+  const [rsvpFormError, setRsvpFormError] = React.useState("");
+  const [rsvpSubmitting, setRsvpSubmitting] = React.useState(false);
+  const [rsvpResult, setRsvpResult] = React.useState(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -55,6 +104,61 @@ export default function Screen() {
       cancelled = true;
     };
   }, [token]);
+
+  const setRsvpField = (key, value) => {
+    setRsvpValues((v) => ({ ...v, [key]: value }));
+    setRsvpErrors((e) => {
+      if (!e[key]) return e;
+      const next = { ...e };
+      delete next[key];
+      return next;
+    });
+    setRsvpFormError("");
+  };
+
+  const focusRsvpField = (key) => {
+    const el = document.getElementById("rsvp-" + key);
+    if (el) el.focus();
+  };
+
+  const onSubmitRsvp = async (ev) => {
+    ev.preventDefault();
+    const localErrors = validateRsvp(rsvpValues);
+    setRsvpErrors(localErrors);
+    setRsvpFormError("");
+    const keys = Object.keys(localErrors);
+    if (keys.length) {
+      focusRsvpField(keys[0] === "response" ? "response-yes" : keys[0]);
+      return;
+    }
+
+    setRsvpSubmitting(true);
+    const body = {
+      name: rsvpValues.name.trim(),
+      email: rsvpValues.email.trim(),
+      response: rsvpValues.response,
+      extraGuests: rsvpValues.response === "yes" ? Number(rsvpValues.extraGuests.trim() || "0") : 0,
+    };
+    const { data, error } = await api.POST("/public/events/{token}/rsvp", {
+      params: { path: { token } },
+      body,
+    });
+    setRsvpSubmitting(false);
+
+    if (error) {
+      const message = rsvpErrorMessage(error);
+      const field = fieldFromRsvpMessage(message);
+      if (field) {
+        setRsvpErrors({ [field]: message });
+        focusRsvpField(field === "response" ? "response-yes" : field);
+      } else {
+        setRsvpFormError(message);
+      }
+      return;
+    }
+
+    setRsvpResult(data);
+  };
 
   const start = event
     ? DateTime.fromISO(`${event.date}T${event.time}`, { zone: event.timezone })
@@ -211,6 +315,173 @@ export default function Screen() {
                   </p>
                 ))}
               </>
+            ) : null}
+
+            {event.isOpen ? (
+              <div className="mt-8 max-w-xl">
+                <h3
+                  className="text-[11px] font-bold uppercase tracking-[0.14em]"
+                  style={{ color: quiet }}
+                >
+                  Your RSVP
+                </h3>
+
+                {rsvpResult ? (
+                  <p
+                    role="status"
+                    className="mt-4 flex items-start gap-2 px-3 py-2 text-[15px] font-semibold"
+                    style={{ border: rule2, color: ink }}
+                  >
+                    <CheckCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+                    <span>
+                      Thanks, {rsvpResult.name}. Your answer ({rsvpResult.response}) is recorded.
+                    </span>
+                  </p>
+                ) : (
+                  <form onSubmit={onSubmitRsvp} noValidate className="mt-4 space-y-5">
+                    {rsvpFormError ? (
+                      <p
+                        role="alert"
+                        className="flex items-start gap-2 px-3 py-2 text-[15px] font-semibold"
+                        style={{ border: rule2, color: accent }}
+                      >
+                        <AlertCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+                        <span>{rsvpFormError}</span>
+                      </p>
+                    ) : null}
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="rsvp-name" className="text-xs font-bold uppercase">
+                        Name
+                      </Label>
+                      <Input
+                        id="rsvp-name"
+                        value={rsvpValues.name}
+                        onChange={(e) => setRsvpField("name", e.target.value)}
+                        className="w-full border-2 bg-white px-3 py-2 text-base"
+                        style={{ borderColor: rsvpErrors.name ? accent : ink }}
+                        aria-invalid={rsvpErrors.name ? "true" : undefined}
+                        aria-describedby={rsvpErrors.name ? "rsvp-name-err" : undefined}
+                      />
+                      {rsvpErrors.name ? (
+                        <p
+                          id="rsvp-name-err"
+                          className="text-xs font-bold"
+                          style={{ color: accent }}
+                        >
+                          {rsvpErrors.name}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="rsvp-email" className="text-xs font-bold uppercase">
+                        Email
+                      </Label>
+                      <Input
+                        id="rsvp-email"
+                        type="email"
+                        value={rsvpValues.email}
+                        onChange={(e) => setRsvpField("email", e.target.value)}
+                        className="w-full border-2 bg-white px-3 py-2 text-base"
+                        style={{ borderColor: rsvpErrors.email ? accent : ink }}
+                        aria-invalid={rsvpErrors.email ? "true" : undefined}
+                        aria-describedby={rsvpErrors.email ? "rsvp-email-err" : undefined}
+                      />
+                      {rsvpErrors.email ? (
+                        <p
+                          id="rsvp-email-err"
+                          className="text-xs font-bold"
+                          style={{ color: accent }}
+                        >
+                          {rsvpErrors.email}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <fieldset className="space-y-1.5">
+                      <legend className="text-xs font-bold uppercase" style={{ color: ink }}>
+                        Will you attend?
+                      </legend>
+                      <div className="mt-1 flex gap-4">
+                        {["yes", "no", "maybe"].map((option) => (
+                          <label
+                            key={option}
+                            htmlFor={"rsvp-response-" + option}
+                            className="flex items-center gap-1.5 text-[15px] capitalize"
+                          >
+                            <Input
+                              id={"rsvp-response-" + option}
+                              type="radio"
+                              name="rsvp-response"
+                              value={option}
+                              checked={rsvpValues.response === option}
+                              onChange={() => setRsvpField("response", option)}
+                              className="h-4 w-4 border-2"
+                              style={{ width: "auto" }}
+                            />
+                            {option}
+                          </label>
+                        ))}
+                      </div>
+                      {rsvpErrors.response ? (
+                        <p
+                          id="rsvp-response-err"
+                          className="text-xs font-bold"
+                          style={{ color: accent }}
+                        >
+                          {rsvpErrors.response}
+                        </p>
+                      ) : null}
+                    </fieldset>
+
+                    {rsvpValues.response === "yes" ? (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="rsvp-extraGuests" className="text-xs font-bold uppercase">
+                          Extra guests
+                        </Label>
+                        <Input
+                          id="rsvp-extraGuests"
+                          type="number"
+                          inputMode="numeric"
+                          min="0"
+                          max="5"
+                          value={rsvpValues.extraGuests}
+                          onChange={(e) => setRsvpField("extraGuests", e.target.value)}
+                          className="w-28 border-2 bg-white px-3 py-2 text-base"
+                          style={{ borderColor: rsvpErrors.extraGuests ? accent : ink }}
+                          aria-invalid={rsvpErrors.extraGuests ? "true" : undefined}
+                          aria-describedby={
+                            rsvpErrors.extraGuests ? "rsvp-extraGuests-err" : undefined
+                          }
+                        />
+                        {rsvpErrors.extraGuests ? (
+                          <p
+                            id="rsvp-extraGuests-err"
+                            className="text-xs font-bold"
+                            style={{ color: accent }}
+                          >
+                            {rsvpErrors.extraGuests}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
+
+                    <Button
+                      type="submit"
+                      disabled={rsvpSubmitting}
+                      className="min-h-[44px] px-6 text-base font-bold"
+                      style={{
+                        backgroundColor: ink,
+                        color: paper,
+                        opacity: rsvpSubmitting ? 0.55 : 1,
+                      }}
+                    >
+                      {rsvpSubmitting ? "Submitting…" : "Submit RSVP"}
+                    </Button>
+                  </form>
+                )}
+              </div>
             ) : null}
           </div>
         )}

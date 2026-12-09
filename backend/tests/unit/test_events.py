@@ -20,21 +20,34 @@ from app.errors import (
     EVENT_RSVP_REOPEN_AFTER_START,
     EVENT_START_IN_PAST,
     EVENT_TITLE_TOO_LONG,
+    GUEST_LIST_RESPONSE_FILTER_INVALID,
     PUBLIC_EVENT_NOT_FOUND,
+    RSVP_CLOSED,
 )
 from app.models import Event, Rsvp
 from app.routers.events import (
     create_event,
     delete_event,
+    event_accepts_rsvps,
     event_starts_in_the_future,
     get_event,
     get_public_event,
     list_events,
+    list_rsvps,
     set_rsvp_status,
+    submit_guest_rsvp,
     update_event,
     validate_event_fields,
 )
-from app.schemas import EventCreateRequest, EventUpdateRequest, RsvpStatusRequest
+from app.schemas import (
+    EventCreateRequest,
+    EventUpdateRequest,
+    RsvpRequest,
+    RsvpStatusRequest,
+)
+
+PAST_DATE = "2020-01-10"
+PAST_TIME = "10:00"
 
 FUTURE_DATE = "2027-06-15"
 FUTURE_TIME = "18:00"
@@ -273,6 +286,7 @@ def test_ac015_deleting_an_event_cascades_to_its_rsvps(db_session: Session) -> N
             email="maria@example.com",
             response="yes",
             extra_guests=0,
+            answered_at=datetime.now(UTC),
         )
     )
     db_session.commit()
@@ -318,6 +332,7 @@ def _add_rsvps(db_session: Session, event_id: str, **counts: int) -> None:
                     email="guest@example.com",
                     response=response,
                     extra_guests=0,
+                    answered_at=datetime.now(UTC),
                 )
             )
     db_session.commit()
@@ -410,6 +425,7 @@ def test_ac020_public_lookup_never_includes_attendee_data(db_session: Session) -
             email="maria@example.com",
             response="yes",
             extra_guests=0,
+            answered_at=datetime.now(UTC),
         )
     )
     db_session.commit()
@@ -508,3 +524,214 @@ def test_ac032_reopening_another_organisers_event_is_refused(db_session: Session
     assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
     public = get_public_event(created.public_token, db_session)
     assert public.is_open is False
+
+
+def _past_event(db_session: Session, owner, **overrides: object) -> Event:
+    data: dict[str, object] = {
+        "id": str(uuid4()),
+        "organiser_id": owner.id,
+        "title": "Past Meetup",
+        "description": None,
+        "location": "Park",
+        "date": PAST_DATE,
+        "time": PAST_TIME,
+        "timezone": TIMEZONE,
+        "capacity": None,
+        "public_token": str(uuid4()),
+        "is_rsvp_open": True,
+    }
+    data.update(overrides)
+    event = Event(**data)
+    db_session.add(event)
+    db_session.commit()
+    return event
+
+
+def test_ac033_an_unclosed_event_past_its_start_time_reports_as_closed(
+    db_session: Session,
+) -> None:
+    owner = _organiser(db_session)
+    past = _past_event(db_session, owner)
+
+    assert event_accepts_rsvps(past) is False
+    public = get_public_event(past.public_token, db_session)
+    assert public.is_open is False
+
+
+def test_ac033_a_future_event_that_was_never_closed_still_accepts_rsvps(
+    db_session: Session,
+) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+    event = db_session.get(Event, created.id)
+
+    assert event_accepts_rsvps(event) is True
+    public = get_public_event(created.public_token, db_session)
+    assert public.is_open is True
+
+
+def test_ac033_submitting_an_rsvp_once_the_start_time_has_passed_is_refused(
+    db_session: Session,
+) -> None:
+    owner = _organiser(db_session)
+    past = _past_event(db_session, owner)
+
+    with pytest.raises(HTTPException) as excinfo:
+        submit_guest_rsvp(
+            past.public_token,
+            RsvpRequest(name="Dana Lee", email="dana@example.com", response="yes"),
+            db_session,
+        )
+
+    assert excinfo.value.status_code == RSVP_CLOSED[0]
+    assert db_session.query(Rsvp).filter_by(event_id=past.id).first() is None
+
+
+def test_ac033_an_existing_guest_cannot_update_their_answer_after_start_time(
+    db_session: Session,
+) -> None:
+    owner = _organiser(db_session)
+    past = _past_event(db_session, owner)
+    db_session.add(
+        Rsvp(
+            id=str(uuid4()),
+            event_id=past.id,
+            name="Omar Haddad",
+            email="omar@example.com",
+            response="yes",
+            extra_guests=0,
+            answered_at=datetime.now(UTC),
+        )
+    )
+    db_session.commit()
+
+    with pytest.raises(HTTPException) as excinfo:
+        submit_guest_rsvp(
+            past.public_token,
+            RsvpRequest(name="Omar Haddad", email="omar@example.com", response="no"),
+            db_session,
+        )
+
+    assert excinfo.value.status_code == RSVP_CLOSED[0]
+    unchanged = db_session.query(Rsvp).filter_by(event_id=past.id).one()
+    assert unchanged.response == "yes"
+
+
+def _add_guest(
+    db_session: Session,
+    event_id: str,
+    *,
+    name: str,
+    email: str,
+    response: str,
+    extra_guests: int = 0,
+) -> Rsvp:
+    rsvp = Rsvp(
+        id=str(uuid4()),
+        event_id=event_id,
+        name=name,
+        email=email,
+        response=response,
+        extra_guests=extra_guests,
+        answered_at=datetime.now(UTC),
+    )
+    db_session.add(rsvp)
+    db_session.commit()
+    return rsvp
+
+
+def test_ac034_guest_list_shows_every_guest_and_a_yes_plus_extras_headcount(
+    db_session: Session,
+) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+    _add_guest(
+        db_session,
+        created.id,
+        name="Ana Souza",
+        email="ana@example.com",
+        response="yes",
+        extra_guests=2,
+    )
+    _add_guest(db_session, created.id, name="Ben Lee", email="ben@example.com", response="no")
+    _add_guest(
+        db_session,
+        created.id,
+        name="Cara Diaz",
+        email="cara@example.com",
+        response="maybe",
+        extra_guests=1,
+    )
+
+    result = list_rsvps(created.id, owner, db_session, None)
+
+    names = {guest.name for guest in result.guests}
+    assert names == {"Ana Souza", "Ben Lee", "Cara Diaz"}
+    emails = {guest.email for guest in result.guests}
+    assert emails == {"ana@example.com", "ben@example.com", "cara@example.com"}
+    assert result.headcount == 3
+
+
+def test_ac034_guest_list_is_empty_with_zero_headcount_when_there_are_no_rsvps(
+    db_session: Session,
+) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    result = list_rsvps(created.id, owner, db_session, None)
+
+    assert result.guests == []
+    assert result.headcount == 0
+
+
+def test_ac035_filtering_by_response_returns_only_matching_guests(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+    _add_guest(
+        db_session,
+        created.id,
+        name="Ana Souza",
+        email="ana@example.com",
+        response="yes",
+        extra_guests=2,
+    )
+    _add_guest(db_session, created.id, name="Ben Lee", email="ben@example.com", response="no")
+    _add_guest(
+        db_session,
+        created.id,
+        name="Cara Diaz",
+        email="cara@example.com",
+        response="maybe",
+        extra_guests=1,
+    )
+
+    result = list_rsvps(created.id, owner, db_session, "Yes")
+
+    assert [guest.name for guest in result.guests] == ["Ana Souza"]
+    # The headcount still counts every Yes answer, regardless of the filter applied.
+    assert result.headcount == 3
+
+
+def test_ac035_an_invalid_response_filter_is_refused(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        list_rsvps(created.id, owner, db_session, "Invalid")
+
+    assert excinfo.value.status_code == GUEST_LIST_RESPONSE_FILTER_INVALID[0]
+
+
+def test_ac036_viewing_another_organisers_guest_list_is_refused_and_hides_emails(
+    db_session: Session,
+) -> None:
+    owner = _organiser(db_session)
+    stranger = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+    _add_guest(db_session, created.id, name="Dana Smith", email="dana@example.com", response="yes")
+
+    with pytest.raises(HTTPException) as excinfo:
+        list_rsvps(created.id, stranger, db_session, None)
+
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+    assert "dana@example.com" not in str(excinfo.value.detail)

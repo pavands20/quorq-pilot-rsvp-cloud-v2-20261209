@@ -1,15 +1,17 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Screen from "./EventDetail";
 
 const mockDelete = vi.fn();
 const mockPatch = vi.fn();
+const mockGet = vi.fn();
 vi.mock("@/api/client", () => ({
   api: {
     DELETE: (...args: unknown[]) => mockDelete(...args),
     PATCH: (...args: unknown[]) => mockPatch(...args),
+    GET: (...args: unknown[]) => mockGet(...args),
   },
 }));
 
@@ -23,9 +25,40 @@ function renderScreen(initialPath = "/event-detail?id=evt_8812") {
   );
 }
 
+const GUEST_LIST_RESPONSE = {
+  data: {
+    guests: [
+      {
+        id: "r1",
+        name: "Nadia Rahimi",
+        email: "nadia.rahimi@fastmail.com",
+        response: "yes",
+        extraGuests: 2,
+        answeredAt: "2026-12-08T19:42:00Z",
+      },
+      {
+        id: "r3",
+        name: "Priya Sandhu",
+        email: "priya.sandhu@gmail.com",
+        response: "maybe",
+        extraGuests: 0,
+        answeredAt: "2026-12-07T21:03:00Z",
+      },
+    ],
+    headcount: 3,
+  },
+  error: undefined,
+  response: { status: 200 },
+};
+
+beforeEach(() => {
+  mockGet.mockResolvedValue(GUEST_LIST_RESPONSE);
+});
+
 afterEach(() => {
   mockDelete.mockReset();
   mockPatch.mockReset();
+  mockGet.mockReset();
 });
 
 describe("EventDetail screen", () => {
@@ -136,5 +169,97 @@ describe("EventDetail screen", () => {
       "RSVPs cannot be reopened: this event's start time has already passed.",
     );
     expect(screen.getByText("RSVPs are closed")).toBeInTheDocument();
+  });
+
+  it("[AC-034] shows each guest's name, email, response, extras and answer time, plus the Yes headcount", async () => {
+    renderScreen();
+
+    expect(await screen.findByText("Nadia Rahimi")).toBeInTheDocument();
+    expect(mockGet).toHaveBeenCalledWith("/events/{event_id}/rsvps", {
+      params: { path: { event_id: "evt_8812" }, query: {} },
+    });
+    expect(screen.getByText("nadia.rahimi@fastmail.com")).toBeInTheDocument();
+    expect(screen.getAllByText("Yes").length).toBeGreaterThan(0);
+    expect(screen.getByText("2")).toBeInTheDocument();
+    expect(screen.getByText("Priya Sandhu")).toBeInTheDocument();
+    // headcount from the API (3), shown even though only 2 of the guests answered Yes/Maybe here
+    expect(screen.getByText("3")).toBeInTheDocument();
+  });
+
+  it("[AC-034] shows an empty guest list without an error when the event has no answers yet", async () => {
+    mockGet.mockResolvedValue({
+      data: { guests: [], headcount: 0 },
+      error: undefined,
+      response: { status: 200 },
+    });
+    renderScreen();
+
+    expect(
+      await screen.findByText(
+        "No answers yet. Copy the public link above and send it to your guests.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-034] shows a message and keeps the event safe when the guest list fails to load", async () => {
+    mockGet.mockResolvedValue({
+      data: undefined,
+      error: { detail: "Server error" },
+      response: { status: 500 },
+    });
+    renderScreen();
+
+    expect(
+      await screen.findByText("The guest list did not load. Your event and its answers are safe."),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-035] filtering by response reloads the list with the matching filter", async () => {
+    renderScreen();
+    await screen.findByText("Nadia Rahimi");
+
+    mockGet.mockResolvedValue({
+      data: {
+        guests: [
+          {
+            id: "r1",
+            name: "Nadia Rahimi",
+            email: "nadia.rahimi@fastmail.com",
+            response: "yes",
+            extraGuests: 2,
+            answeredAt: "2026-12-08T19:42:00Z",
+          },
+        ],
+        headcount: 3,
+      },
+      error: undefined,
+      response: { status: 200 },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Yes" }));
+
+    await waitFor(() =>
+      expect(mockGet).toHaveBeenLastCalledWith("/events/{event_id}/rsvps", {
+        params: { path: { event_id: "evt_8812" }, query: { response: "yes" } },
+      }),
+    );
+    expect(screen.queryByText("Priya Sandhu")).not.toBeInTheDocument();
+    expect(screen.getByText("Nadia Rahimi")).toBeInTheDocument();
+  });
+
+  it("[AC-035] shows the filtered empty message when no guest matches the chosen response", async () => {
+    renderScreen();
+    await screen.findByText("Nadia Rahimi");
+
+    mockGet.mockResolvedValue({
+      data: { guests: [], headcount: 3 },
+      error: undefined,
+      response: { status: 200 },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "No" }));
+
+    expect(
+      await screen.findByText("No no answers. Try another response filter."),
+    ).toBeInTheDocument();
   });
 });

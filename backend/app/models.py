@@ -86,5 +86,8 @@ class Rsvp(Base):
     email: Mapped[str] = mapped_column(String(255), nullable=False)
     response: Mapped[str] = mapped_column(String(5), nullable=False)
     extra_guests: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # When the guest's answer was recorded (AC-023): set on every submit and
+    # upsert-by-email update, so an organiser can see how recent an answer is.
+    answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     event: Mapped["Event"] = relationship(back_populates="rsvps")

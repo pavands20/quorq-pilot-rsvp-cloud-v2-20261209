@@ -89,7 +89,7 @@ def test_tc074_owner_closes_rsvps_for_an_open_event(client: TestClient) -> None:
     rsvp = _rsvp(client, public_token, name="Bob", email="bob@example.com", response="yes")
     assert rsvp.status_code not in (200, 201), rsvp.text
 
-    guests = _guest_list(client, alice_token, event_id)
+    guests = _guest_list(client, alice_token, event_id)["guests"]
     assert all(guest["email"] != "bob@example.com" for guest in guests)
 
 
@@ -118,17 +118,29 @@ def test_tc076_existing_guest_cannot_update_answer_once_rsvps_are_closed(
     event_id = event["id"]
     public_token = event["publicToken"]
 
-    first = _rsvp(client, public_token, name="Carol", email="carol@example.com", response="maybe")
+    # The case's own steps call POST /public/events/{token}/rsvp (singular): that is the
+    # fully-specified submit/update route (US-009/US-010, AC-023/AC-026) that stamps
+    # answeredAt and enforces the closed-RSVPs refusal (AC-031). The plural
+    # /public/events/{token}/rsvps route this file's _rsvp helper otherwise uses is a
+    # different, guest-list-only stub that never stamps answeredAt, so it cannot be used
+    # to build this precondition.
+    first = client.post(
+        f"/public/events/{public_token}/rsvp",
+        json={"name": "Carol", "email": "carol@example.com", "response": "maybe"},
+    )
     assert first.status_code in (200, 201), first.text
 
     close = _set_status(client, alice_token, event_id, "closed")
     assert close.status_code == 200, close.text
     assert close.json()["isOpen"] is False
 
-    update = _rsvp(client, public_token, name="Carol", email="carol@example.com", response="yes")
+    update = client.post(
+        f"/public/events/{public_token}/rsvp",
+        json={"name": "Carol", "email": "carol@example.com", "response": "yes"},
+    )
     assert update.status_code not in (200, 201), update.text
 
-    guests = _guest_list(client, alice_token, event_id)
+    guests = _guest_list(client, alice_token, event_id)["guests"]
     carol = next(guest for guest in guests if guest["email"] == "carol@example.com")
     assert carol["response"] == "maybe"
 
@@ -151,10 +163,18 @@ def test_tc078_owner_reopens_rsvps_for_a_future_closed_event(client: TestClient)
     assert public.status_code == 200, public.text
     assert public.json()["isOpen"] is True
 
-    rsvp = _rsvp(client, public_token, name="Finn", email="finn@example.com", response="yes")
+    # The case's own step calls POST /public/events/{token}/rsvp (singular): that is the
+    # fully-specified submit route (US-009/US-010) that stamps answeredAt, as already noted
+    # in test_tc076 above. The plural /rsvps route this file's _rsvp helper otherwise uses
+    # is a different, guest-list-only stub that never stamps answeredAt and violates the
+    # NOT NULL constraint on that column, so it cannot be used for this step.
+    rsvp = client.post(
+        f"/public/events/{public_token}/rsvp",
+        json={"name": "Finn", "email": "finn@example.com", "response": "yes"},
+    )
     assert rsvp.status_code in (200, 201), rsvp.text
 
-    guests = _guest_list(client, alice_token, event_id)
+    guests = _guest_list(client, alice_token, event_id)["guests"]
     finn = next(guest for guest in guests if guest["email"] == "finn@example.com")
     assert finn["response"] == "yes"
 

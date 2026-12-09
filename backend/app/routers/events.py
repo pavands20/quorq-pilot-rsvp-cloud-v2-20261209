@@ -7,6 +7,7 @@ hard-to-guess public link (AC-009, AC-010, AC-011, NFR-007).
 
 import csv
 import io
+import re
 import secrets
 from datetime import UTC, datetime
 from typing import Annotated, Literal
@@ -29,7 +30,13 @@ from app.errors import (
     EVENT_RSVP_REOPEN_AFTER_START,
     EVENT_START_IN_PAST,
     EVENT_TITLE_TOO_LONG,
+    GUEST_LIST_RESPONSE_FILTER_INVALID,
     PUBLIC_EVENT_NOT_FOUND,
+    RSVP_CLOSED,
+    RSVP_EVENT_FULL,
+    RSVP_EXTRA_GUESTS_INVALID,
+    RSVP_INVALID_EMAIL,
+    RSVP_NAME_REQUIRED,
 )
 from app.models import Event, Rsvp, User
 from app.schemas import (
@@ -37,7 +44,11 @@ from app.schemas import (
     EventResponse,
     EventSummary,
     EventUpdateRequest,
+    GuestListResponse,
+    GuestRsvp,
     PublicEventResponse,
+    RsvpRequest,
+    RsvpResponse,
     RsvpStatusRequest,
     RsvpStatusResponse,
 )
@@ -60,16 +71,6 @@ class RsvpSubmitRequest(ApiModel):
     extra_guests: int = 0
 
 
-class GuestRsvp(ApiModel):
-    """One guest list entry: what GET /events/{id}/rsvps returns, one per RSVP."""
-
-    id: str
-    name: str
-    email: str
-    response: str
-    extra_guests: int
-
-
 def _owned_event(session: Session, user: User, event_id: str) -> Event:
     """The caller's own event by id, or a 404 (an organiser's event is invisible to
     anyone else, AC-013, NFR-009): never distinguishes "missing" from "not yours".
@@ -87,6 +88,11 @@ DESCRIPTION_MAX_LENGTH = 2000
 LOCATION_MAX_LENGTH = 200
 CAPACITY_MIN = 1
 CAPACITY_MAX = 1000
+# Same shape as auth's own check (AC-025): a plausible "local@domain.tld" address,
+# no whitespace. Rejecting a real address nobody uses beats accepting "not-an-email".
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+RSVP_EXTRA_GUESTS_MIN = 0
+RSVP_EXTRA_GUESTS_MAX = 5
 # Long enough to be unguessable (NFR-007): a public link is the only thing
 # protecting the event page, so it must not be derivable from the event's id,
 # title or creation order.
@@ -135,6 +141,15 @@ def event_starts_in_the_future(date: str, time: str, timezone: str) -> bool:
     except (ValueError, ZoneInfoNotFoundError):
         return False
     return starts_at > datetime.now(starts_at.tzinfo)
+
+
+def event_accepts_rsvps(event: Event) -> bool:
+    """Whether RSVPs are currently open for this event (AC-033): the organiser's own
+    `is_rsvp_open` toggle (US-012) is not enough on its own, because an event auto-closes
+    the moment its start time, read in its own timezone, has passed, with no manual
+    action needed from the organiser.
+    """
+    return event.is_rsvp_open and event_starts_in_the_future(event.date, event.time, event.timezone)
 
 
 def _unique_public_token(session: Session) -> str:
@@ -351,18 +366,41 @@ def delete_event(
     "/{event_id}/rsvps",
     responses={
         EVENT_NOT_FOUND[0]: {"description": EVENT_NOT_FOUND[1]},
+        GUEST_LIST_RESPONSE_FILTER_INVALID[0]: {
+            "description": GUEST_LIST_RESPONSE_FILTER_INVALID[1]
+        },
     },
 )
 def list_rsvps(
     event_id: str,
     user: Annotated[User, Depends(current_user)],
     session: Annotated[Session, Depends(get_db)],
-) -> list[GuestRsvp]:
-    """The guest list of the caller's own event: never another organiser's (AC-018,
-    NFR-009), scoped the same way every other `/events/{id}` route is (`_owned_event`).
+    response: str | None = None,
+) -> GuestListResponse:
+    """The guest list of the caller's own event: never another organiser's (AC-036,
+    NFR-008, NFR-009), scoped the same way every other `/events/{id}` route is
+    (`_owned_event`), with name and email exposed only here. Filtering by response
+    (AC-035) narrows the guests shown but never the headcount, which always counts
+    every Yes answer plus its extra guests (AC-034).
+
+    `response` is read as a plain string, not the Literal the stored value is (so an
+    unrecognised value is refused with a clear 400, AC-035/TC-109, rather than
+    FastAPI's generic 422), and matched case-insensitively since guests' responses
+    are stored lowercase but the filter is written Yes/No/Maybe.
     """
     event = _owned_event(session, user, event_id)
-    return [GuestRsvp.model_validate(rsvp) for rsvp in event.rsvps]
+    normalized = response.lower() if response is not None else None
+    if normalized is not None and normalized not in ("yes", "no", "maybe"):
+        raise HTTPException(*GUEST_LIST_RESPONSE_FILTER_INVALID)
+    guests = sorted(
+        (rsvp for rsvp in event.rsvps if normalized is None or rsvp.response == normalized),
+        key=lambda rsvp: rsvp.answered_at,
+    )
+    headcount = sum(rsvp.extra_guests + 1 for rsvp in event.rsvps if rsvp.response == "yes")
+    return GuestListResponse(
+        guests=[GuestRsvp.model_validate(rsvp) for rsvp in guests],
+        headcount=headcount,
+    )
 
 
 @router.get(
@@ -423,7 +461,7 @@ def get_public_event(
         date=event.date,
         time=event.time,
         timezone=event.timezone,
-        is_open=event.is_rsvp_open,
+        is_open=event_accepts_rsvps(event),
     )
 
 
@@ -449,15 +487,17 @@ def submit_rsvp(
     event = session.scalars(select(Event).where(Event.public_token == token)).first()
     if event is None:
         raise HTTPException(*PUBLIC_EVENT_NOT_FOUND)
-    if not event.is_rsvp_open:
+    if not event_accepts_rsvps(event):
         raise HTTPException(*RSVPS_CLOSED)
     existing = session.scalars(
         select(Rsvp).where(Rsvp.event_id == event.id, Rsvp.email == body.email)
     ).first()
+    answered_at = datetime.now(UTC)
     if existing is not None:
         existing.name = body.name
         existing.response = body.response
         existing.extra_guests = body.extra_guests
+        existing.answered_at = answered_at
         rsvp = existing
     else:
         rsvp = Rsvp(
@@ -467,7 +507,110 @@ def submit_rsvp(
             email=body.email,
             response=body.response,
             extra_guests=body.extra_guests,
+            answered_at=answered_at,
         )
         session.add(rsvp)
     session.commit()
     return GuestRsvp.model_validate(rsvp)
+
+
+def _validate_rsvp_fields(body: RsvpRequest) -> int:
+    """Raises the field-specific error (AC-025, AC-024) the submitted fields fail,
+    if any, and returns the extra guests count as actually recorded: 0 unless the
+    response is Yes (AC-024), whatever value was submitted for No or Maybe.
+    """
+    if not body.name.strip():
+        raise HTTPException(*RSVP_NAME_REQUIRED)
+    if not _EMAIL_RE.match(body.email):
+        raise HTTPException(*RSVP_INVALID_EMAIL)
+    if body.response != "yes":
+        return 0
+    if not (RSVP_EXTRA_GUESTS_MIN <= body.extra_guests <= RSVP_EXTRA_GUESTS_MAX):
+        raise HTTPException(*RSVP_EXTRA_GUESTS_INVALID)
+    return body.extra_guests
+
+
+def _check_capacity(
+    session: Session, event: Event, extra_guests: int, existing: Rsvp | None
+) -> None:
+    """Raises RSVP_EVENT_FULL (AC-028) when this Yes would push the event's Yes
+    headcount (Yes answers plus their extra guests) past its capacity. The guest's
+    own prior headcount, if they already have a Yes answer, is excluded from the
+    current total so re-submitting the same numbers is never refused (AC-029's
+    sibling: capacity never blocks No/Maybe, and never blocks staying the same).
+    """
+    rsvps = session.scalars(select(Rsvp).where(Rsvp.event_id == event.id)).all()
+    current_total = sum(
+        1 + r.extra_guests
+        for r in rsvps
+        if r.response == "yes" and (existing is None or r.id != existing.id)
+    )
+    if current_total + 1 + extra_guests > event.capacity:
+        raise HTTPException(*RSVP_EVENT_FULL)
+
+
+@public_router.post(
+    "/{token}/rsvp",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        PUBLIC_EVENT_NOT_FOUND[0]: {"description": PUBLIC_EVENT_NOT_FOUND[1]},
+        RSVP_NAME_REQUIRED[0]: {"description": RSVP_NAME_REQUIRED[1]},
+        RSVP_INVALID_EMAIL[0]: {"description": RSVP_INVALID_EMAIL[1]},
+        RSVP_EXTRA_GUESTS_INVALID[0]: {"description": RSVP_EXTRA_GUESTS_INVALID[1]},
+        RSVP_CLOSED[0]: {"description": RSVP_CLOSED[1]},
+        RSVP_EVENT_FULL[0]: {"description": RSVP_EVENT_FULL[1]},
+    },
+)
+def submit_guest_rsvp(
+    token: str,
+    body: RsvpRequest,
+    session: Annotated[Session, Depends(get_db)],
+) -> RsvpResponse:
+    """Submit or update a guest's RSVP by email (US-009, AC-023, AC-024, AC-025).
+
+    Looked up by the event's public token only, never its id (same as every other
+    public route). Answering again with the same email updates the earlier answer
+    instead of adding a second one, stamping a fresh answer time either way
+    (AC-023). Refused once the event is closed to RSVPs (AC-031/AC-033's
+    `is_rsvp_open` flag): neither a new nor an updated answer is accepted while
+    closed.
+    """
+    event = session.scalars(select(Event).where(Event.public_token == token)).first()
+    if event is None:
+        raise HTTPException(*PUBLIC_EVENT_NOT_FOUND)
+    if not event_accepts_rsvps(event):
+        raise HTTPException(*RSVP_CLOSED)
+    extra_guests = _validate_rsvp_fields(body)
+    name = body.name.strip()
+    answered_at = datetime.now(UTC)
+    existing = session.scalars(
+        select(Rsvp).where(Rsvp.event_id == event.id, Rsvp.email == body.email)
+    ).first()
+    if body.response == "yes" and event.capacity is not None:
+        _check_capacity(session, event, extra_guests, existing)
+    if existing is not None:
+        existing.name = name
+        existing.response = body.response
+        existing.extra_guests = extra_guests
+        existing.answered_at = answered_at
+        rsvp = existing
+    else:
+        rsvp = Rsvp(
+            id=str(uuid4()),
+            event_id=event.id,
+            name=name,
+            email=body.email,
+            response=body.response,
+            extra_guests=extra_guests,
+            answered_at=answered_at,
+        )
+        session.add(rsvp)
+    session.commit()
+    return RsvpResponse(
+        id=rsvp.id,
+        name=rsvp.name,
+        email=rsvp.email,
+        response=rsvp.response,
+        extra_guests=rsvp.extra_guests,
+        answered_at=rsvp.answered_at,
+    )
