@@ -5,6 +5,7 @@ import Events from "@/screens/Events";
 import EventForm from "@/screens/EventForm";
 import EventDetail from "@/screens/EventDetail";
 import PublicEvent from "@/screens/PublicEvent";
+import { RequireSession } from "@/lib/session-guard";
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   [
@@ -57,10 +58,12 @@ export default function App() {
     <Routes>
       <Route path="/sign-in" element={<SignIn />} />
       <Route element={<Shell />}>
-        <Route path="/events" element={<Events />} />
-        <Route path="/event-form" element={<EventForm />} />
-        <Route path="/event-detail" element={<EventDetail />} />
         <Route path="/public-event" element={<PublicEvent />} />
+        <Route element={<RequireSession />}>
+          <Route path="/events" element={<Events />} />
+          <Route path="/event-form" element={<EventForm />} />
+          <Route path="/event-detail" element={<EventDetail />} />
+        </Route>
       </Route>
       <Route path="*" element={<Navigate to="/sign-in" replace />} />
     </Routes>

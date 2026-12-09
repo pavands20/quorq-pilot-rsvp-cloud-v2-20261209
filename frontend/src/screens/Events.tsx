@@ -6,10 +6,11 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
+import { clearSessionToken } from "@/lib/api";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Button, Input, Label, Table, THead, TBody, TR, TH, TD, Tabs, Stat, Empty } = UI;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+
 const { Search, Bell, Filter } = Icons;
 
 // My Events: the organiser's own events, upcoming first, with Yes/No/Maybe counts.
@@ -19,44 +20,124 @@ const NOW = Date.parse("2026-12-09T11:30:00Z");
 
 const EVENTS = [
   {
-    id: "ev_q7Xk2", title: "Beginners' 5k intro run", location: "Dulwich Park, café entrance",
-    start_at: "2026-12-13T09:30:00Z", dateLabel: "Sun 13 Dec 2026", timeLabel: "09:30", tzLabel: "GMT",
-    capacity: 25, rsvps_closed: false, yes: 19, no: 1, maybe: 5, extras: 2,
+    id: "ev_q7Xk2",
+    title: "Beginners' 5k intro run",
+    location: "Dulwich Park, café entrance",
+    start_at: "2026-12-13T09:30:00Z",
+    dateLabel: "Sun 13 Dec 2026",
+    timeLabel: "09:30",
+    tzLabel: "GMT",
+    capacity: 25,
+    rsvps_closed: false,
+    yes: 19,
+    no: 1,
+    maybe: 5,
+    extras: 2,
   },
   {
-    id: "ev_m4Tz9", title: "Tuesday track: 400m reps", location: "Ladywell Arena, Lewisham",
-    start_at: "2026-12-15T19:00:00Z", dateLabel: "Tue 15 Dec 2026", timeLabel: "19:00", tzLabel: "GMT",
-    capacity: 40, rsvps_closed: false, yes: 27, no: 4, maybe: 6, extras: 0,
+    id: "ev_m4Tz9",
+    title: "Tuesday track: 400m reps",
+    location: "Ladywell Arena, Lewisham",
+    start_at: "2026-12-15T19:00:00Z",
+    dateLabel: "Tue 15 Dec 2026",
+    timeLabel: "19:00",
+    tzLabel: "GMT",
+    capacity: 40,
+    rsvps_closed: false,
+    yes: 27,
+    no: 4,
+    maybe: 6,
+    extras: 0,
   },
   {
-    id: "ev_b9Lp3", title: "Committee meeting: 2027 race calendar", location: "Rose & Crown, back room",
-    start_at: "2026-12-16T18:30:00Z", dateLabel: "Wed 16 Dec 2026", timeLabel: "18:30", tzLabel: "GMT",
-    capacity: 12, rsvps_closed: true, yes: 9, no: 2, maybe: 0, extras: 0,
+    id: "ev_b9Lp3",
+    title: "Committee meeting: 2027 race calendar",
+    location: "Rose & Crown, back room",
+    start_at: "2026-12-16T18:30:00Z",
+    dateLabel: "Wed 16 Dec 2026",
+    timeLabel: "18:30",
+    tzLabel: "GMT",
+    capacity: 12,
+    rsvps_closed: true,
+    yes: 9,
+    no: 2,
+    maybe: 0,
+    extras: 0,
   },
   {
-    id: "ev_d2Vn8", title: "Club Christmas dinner", location: "The Gipsy Hill Tavern, upstairs",
-    start_at: "2026-12-19T19:30:00Z", dateLabel: "Sat 19 Dec 2026", timeLabel: "19:30", tzLabel: "GMT",
-    capacity: 60, rsvps_closed: false, yes: 48, no: 6, maybe: 3, extras: 12,
+    id: "ev_d2Vn8",
+    title: "Club Christmas dinner",
+    location: "The Gipsy Hill Tavern, upstairs",
+    start_at: "2026-12-19T19:30:00Z",
+    dateLabel: "Sat 19 Dec 2026",
+    timeLabel: "19:30",
+    tzLabel: "GMT",
+    capacity: 60,
+    rsvps_closed: false,
+    yes: 48,
+    no: 6,
+    maybe: 3,
+    extras: 12,
   },
   {
-    id: "ev_k5Rw1", title: "New Year's Day parkrun meetup", location: "Peckham Rye Common, bandstand",
-    start_at: "2027-01-01T08:45:00Z", dateLabel: "Fri 1 Jan 2027", timeLabel: "08:45", tzLabel: "GMT",
-    capacity: null, rsvps_closed: false, yes: 12, no: 0, maybe: 9, extras: 4,
+    id: "ev_k5Rw1",
+    title: "New Year's Day parkrun meetup",
+    location: "Peckham Rye Common, bandstand",
+    start_at: "2027-01-01T08:45:00Z",
+    dateLabel: "Fri 1 Jan 2027",
+    timeLabel: "08:45",
+    tzLabel: "GMT",
+    capacity: null,
+    rsvps_closed: false,
+    yes: 12,
+    no: 0,
+    maybe: 9,
+    extras: 4,
   },
   {
-    id: "ev_t3Yh6", title: "Winter handicap, race 3", location: "Hilly Fields, top gate",
-    start_at: "2026-12-06T10:00:00Z", dateLabel: "Sun 6 Dec 2026", timeLabel: "10:00", tzLabel: "GMT",
-    capacity: 50, rsvps_closed: false, yes: 41, no: 7, maybe: 2, extras: 3,
+    id: "ev_t3Yh6",
+    title: "Winter handicap, race 3",
+    location: "Hilly Fields, top gate",
+    start_at: "2026-12-06T10:00:00Z",
+    dateLabel: "Sun 6 Dec 2026",
+    timeLabel: "10:00",
+    tzLabel: "GMT",
+    capacity: 50,
+    rsvps_closed: false,
+    yes: 41,
+    no: 7,
+    maybe: 2,
+    extras: 3,
   },
   {
-    id: "ev_z8Cq4", title: "Kit collection evening", location: "Clubhouse, Brockley Road",
-    start_at: "2026-11-27T18:00:00Z", dateLabel: "Thu 27 Nov 2026", timeLabel: "18:00", tzLabel: "GMT",
-    capacity: null, rsvps_closed: true, yes: 33, no: 5, maybe: 11, extras: 0,
+    id: "ev_z8Cq4",
+    title: "Kit collection evening",
+    location: "Clubhouse, Brockley Road",
+    start_at: "2026-11-27T18:00:00Z",
+    dateLabel: "Thu 27 Nov 2026",
+    timeLabel: "18:00",
+    tzLabel: "GMT",
+    capacity: null,
+    rsvps_closed: true,
+    yes: 33,
+    no: 5,
+    maybe: 11,
+    extras: 0,
   },
   {
-    id: "ev_r6Jd5", title: "Autumn awards night", location: "Bell Green Social Club",
-    start_at: "2026-11-14T19:00:00Z", dateLabel: "Sat 14 Nov 2026", timeLabel: "19:00", tzLabel: "GMT",
-    capacity: 90, rsvps_closed: false, yes: 76, no: 9, maybe: 4, extras: 10,
+    id: "ev_r6Jd5",
+    title: "Autumn awards night",
+    location: "Bell Green Social Club",
+    start_at: "2026-11-14T19:00:00Z",
+    dateLabel: "Sat 14 Nov 2026",
+    timeLabel: "19:00",
+    tzLabel: "GMT",
+    capacity: 90,
+    rsvps_closed: false,
+    yes: 76,
+    no: 9,
+    maybe: 4,
+    extras: 10,
   },
 ];
 
@@ -74,9 +155,19 @@ export default function Screen() {
   const [notice, setNotice] = React.useState(null);
   const [loadState, setLoadState] = React.useState("ready"); // ready | loading | stale
   const [synced, setSynced] = React.useState("4 min ago");
+  const [signingOut, setSigningOut] = React.useState(false);
   const attempts = React.useRef(0);
   const timer = React.useRef(null);
   const confirmRef = React.useRef(null);
+
+  async function signOut() {
+    setSigningOut(true);
+    // The session ends either way (AC-006): if the server call fails, the
+    // organiser still loses their local token and must sign in again.
+    await api.POST("/auth/signout", {});
+    clearSessionToken();
+    navigate("sign-in");
+  }
 
   React.useEffect(() => () => clearTimeout(timer.current), []);
   React.useEffect(() => {
@@ -107,7 +198,8 @@ export default function Screen() {
 
   const upcoming = rows.filter((r) => !r.past).sort((a, b) => a.when - b.when);
   const pastRows = rows.filter((r) => r.past).sort((a, b) => b.when - a.when);
-  const ordered = tab === "upcoming" ? upcoming : tab === "past" ? pastRows : upcoming.concat(pastRows);
+  const ordered =
+    tab === "upcoming" ? upcoming : tab === "past" ? pastRows : upcoming.concat(pastRows);
   const q = query.trim().toLowerCase();
   const visible = q
     ? ordered.filter((r) => (r.title + " " + r.location).toLowerCase().includes(q))
@@ -141,8 +233,8 @@ export default function Screen() {
     key === "full"
       ? { color: accent, borderColor: accent }
       : key === "open"
-      ? { color: ink, borderColor: ink }
-      : { color: grey, borderColor: hair };
+        ? { color: ink, borderColor: ink }
+        : { color: grey, borderColor: hair };
 
   const Th = ({ children, className = "", align = "left" }) => (
     <TH
@@ -155,7 +247,10 @@ export default function Screen() {
   );
 
   return (
-    <div className="obs min-h-full bg-white" style={{ backgroundColor: brand.backgroundColor, fontFamily: brand.fontBody, color: ink }}>
+    <div
+      className="obs min-h-full bg-white"
+      style={{ backgroundColor: brand.backgroundColor, fontFamily: brand.fontBody, color: ink }}
+    >
       <style>{css}</style>
 
       <div className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-8">
@@ -163,11 +258,15 @@ export default function Screen() {
         <header className="border-b-2 pb-6" style={{ borderColor: ink }}>
           <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
             <div>
-              <p className={label} style={{ color: grey }}>{CLUB}</p>
-              <h1 className="mt-2 text-[32px] font-bold leading-none tracking-tight md:text-[38px]">My events</h1>
+              <p className={label} style={{ color: grey }}>
+                {CLUB}
+              </p>
+              <h1 className="mt-2 text-[32px] font-bold leading-none tracking-tight md:text-[38px]">
+                My events
+              </h1>
               <p className="mt-3 max-w-xl text-sm leading-relaxed" style={{ color: grey }}>
-                Signed in as {ORGANISER_EMAIL}. Only events you created appear here, and guest emails stay on your
-                guest lists.
+                Signed in as {ORGANISER_EMAIL}. Only events you created appear here, and guest
+                emails stay on your guest lists.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -175,7 +274,8 @@ export default function Screen() {
                 type="button"
                 className={`${btnBase} bg-white`}
                 style={{ borderColor: ink, color: ink, borderRadius: brand.radius }}
-                onClick={() => navigate("sign-in")}
+                onClick={signOut}
+                disabled={signingOut}
               >
                 <Icons.User className="h-4 w-4" aria-hidden="true" />
                 Sign out
@@ -183,7 +283,12 @@ export default function Screen() {
               <Button
                 type="button"
                 className={`${btnBase} font-semibold hover:opacity-90`}
-                style={{ backgroundColor: ink, borderColor: ink, color: "#ffffff", borderRadius: brand.radius }}
+                style={{
+                  backgroundColor: ink,
+                  borderColor: ink,
+                  color: "#ffffff",
+                  borderRadius: brand.radius,
+                }}
                 onClick={() => navigate("event-form")}
               >
                 <Icons.Plus className="h-4 w-4" aria-hidden="true" />
@@ -194,10 +299,27 @@ export default function Screen() {
         </header>
 
         {/* Metric strip */}
-        <section aria-label="Summary of upcoming events" className="mt-6 border-2 tabular-nums" style={{ borderColor: ink, borderRadius: brand.radius }}>
-          <div className="grid grid-cols-1 divide-y-2 sm:grid-cols-3 sm:divide-x-2 sm:divide-y-0" style={{ borderColor: ink }}>
-            <Stat className="p-4" label="Upcoming events" value={String(upcoming.length)} hint={`${pastRows.length} past`} />
-            <Stat className="p-4" label="Heads confirmed" value={String(seats)} hint="Yes answers plus extra guests" />
+        <section
+          aria-label="Summary of upcoming events"
+          className="mt-6 border-2 tabular-nums"
+          style={{ borderColor: ink, borderRadius: brand.radius }}
+        >
+          <div
+            className="grid grid-cols-1 divide-y-2 sm:grid-cols-3 sm:divide-x-2 sm:divide-y-0"
+            style={{ borderColor: ink }}
+          >
+            <Stat
+              className="p-4"
+              label="Upcoming events"
+              value={String(upcoming.length)}
+              hint={`${pastRows.length} past`}
+            />
+            <Stat
+              className="p-4"
+              label="Heads confirmed"
+              value={String(seats)}
+              hint="Yes answers plus extra guests"
+            />
             <Stat
               className="p-4"
               label="Maybes to chase"
@@ -216,8 +338,9 @@ export default function Screen() {
           >
             <Icons.CheckCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <p className="flex-1 text-sm leading-relaxed">
-              Deleted <span className="font-semibold">{notice.title}</span>. Its public link no longer opens, and{" "}
-              <span className="tabular-nums">{notice.rsvps}</span> RSVPs were removed with it.
+              Deleted <span className="font-semibold">{notice.title}</span>. Its public link no
+              longer opens, and <span className="tabular-nums">{notice.rsvps}</span> RSVPs were
+              removed with it.
             </p>
             <button
               type="button"
@@ -239,9 +362,12 @@ export default function Screen() {
             style={{ borderColor: hair, borderLeftColor: accent, borderRadius: brand.radius }}
           >
             <p className="text-sm leading-relaxed">
-              <span className="font-semibold" style={{ color: accent }}>Reload did not finish.</span>{" "}
+              <span className="font-semibold" style={{ color: accent }}>
+                Reload did not finish.
+              </span>{" "}
               <span style={{ color: grey }}>
-                The events service did not answer. You are still signed in and this list is the one loaded {synced}.
+                The events service did not answer. You are still signed in and this list is the one
+                loaded {synced}.
               </span>
             </p>
             <Button
@@ -274,7 +400,11 @@ export default function Screen() {
                   Search your events
                 </Label>
                 <div className="relative mt-1.5">
-                  <Icons.Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" aria-hidden="true" style={{ color: grey }} />
+                  <Icons.Search
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
+                    aria-hidden="true"
+                    style={{ color: grey }}
+                  />
                   <Input
                     id="event-search"
                     value={query}
@@ -312,7 +442,11 @@ export default function Screen() {
         {/* Table */}
         <section
           className="mt-4 border-2 tabular-nums"
-          style={{ borderColor: ink, borderRadius: brand.radius, fontVariantNumeric: "tabular-nums" }}
+          style={{
+            borderColor: ink,
+            borderRadius: brand.radius,
+            fontVariantNumeric: "tabular-nums",
+          }}
           onKeyDown={(e) => {
             if (e.key === "Escape" && confirmId) setConfirmId(null);
           }}
@@ -324,10 +458,17 @@ export default function Screen() {
           {loadState === "loading" ? (
             <div className="p-3">
               {[0, 1, 2, 3, 4].map((i) => (
-                <div key={i} className="flex items-center gap-4 border-b py-4 last:border-b-0" style={{ borderColor: hair }}>
+                <div
+                  key={i}
+                  className="flex items-center gap-4 border-b py-4 last:border-b-0"
+                  style={{ borderColor: hair }}
+                >
                   <div className="obs-skel h-3 w-28" style={{ backgroundColor: ink }} />
                   <div className="obs-skel h-3 flex-1" style={{ backgroundColor: ink }} />
-                  <div className="obs-skel hidden h-3 w-20 sm:block" style={{ backgroundColor: ink }} />
+                  <div
+                    className="obs-skel hidden h-3 w-20 sm:block"
+                    style={{ backgroundColor: ink }}
+                  />
                   <div className="obs-skel h-3 w-16" style={{ backgroundColor: ink }} />
                 </div>
               ))}
@@ -345,7 +486,12 @@ export default function Screen() {
                     <Button
                       type="button"
                       className={`${btnBase} font-semibold`}
-                      style={{ backgroundColor: ink, borderColor: ink, color: "#ffffff", borderRadius: brand.radius }}
+                      style={{
+                        backgroundColor: ink,
+                        borderColor: ink,
+                        color: "#ffffff",
+                        borderRadius: brand.radius,
+                      }}
                       onClick={() => navigate("event-form")}
                     >
                       Create your first event
@@ -390,7 +536,12 @@ export default function Screen() {
                     <Button
                       type="button"
                       className={`${btnBase} font-semibold`}
-                      style={{ backgroundColor: ink, borderColor: ink, color: "#ffffff", borderRadius: brand.radius }}
+                      style={{
+                        backgroundColor: ink,
+                        borderColor: ink,
+                        color: "#ffffff",
+                        borderRadius: brand.radius,
+                      }}
                       onClick={() => navigate("event-form")}
                     >
                       New event
@@ -405,22 +556,38 @@ export default function Screen() {
                 <TR className="border-b-2" style={{ borderColor: ink }}>
                   <Th className="hidden md:table-cell">Date</Th>
                   <Th>Event</Th>
-                  <Th className="hidden sm:table-cell" align="right">Yes / No / Maybe</Th>
+                  <Th className="hidden sm:table-cell" align="right">
+                    Yes / No / Maybe
+                  </Th>
                   <Th className="hidden lg:table-cell">Headcount</Th>
                   <Th>RSVPs</Th>
-                  <Th align="right"><span className="sr-only">Actions</span></Th>
+                  <Th align="right">
+                    <span className="sr-only">Actions</span>
+                  </Th>
                 </TR>
               </THead>
               <TBody>
                 {visible.map((row) => {
                   const tone = statusTone(row.status.key);
-                  const pct = row.capacity ? Math.min(100, Math.round((row.head / row.capacity) * 100)) : 0;
+                  const pct = row.capacity
+                    ? Math.min(100, Math.round((row.head / row.capacity) * 100))
+                    : 0;
                   return (
                     <React.Fragment key={row.id}>
-                      <TR className="obs-row border-b align-top transition-colors duration-150" style={{ borderColor: hair }}>
-                        <TD className="hidden whitespace-nowrap px-3 py-3 md:table-cell" style={{ color: grey }}>
-                          <span className="block font-medium" style={{ color: ink }}>{row.dateLabel}</span>
-                          <span className="block text-xs">{row.timeLabel} {row.tzLabel}</span>
+                      <TR
+                        className="obs-row border-b align-top transition-colors duration-150"
+                        style={{ borderColor: hair }}
+                      >
+                        <TD
+                          className="hidden whitespace-nowrap px-3 py-3 md:table-cell"
+                          style={{ color: grey }}
+                        >
+                          <span className="block font-medium" style={{ color: ink }}>
+                            {row.dateLabel}
+                          </span>
+                          <span className="block text-xs">
+                            {row.timeLabel} {row.tzLabel}
+                          </span>
                         </TD>
                         <TD className="px-3 py-3">
                           <button
@@ -431,14 +598,20 @@ export default function Screen() {
                           >
                             {row.title}
                           </button>
-                          <p className="mt-0.5 text-xs" style={{ color: grey }}>{row.location}</p>
+                          <p className="mt-0.5 text-xs" style={{ color: grey }}>
+                            {row.location}
+                          </p>
                           <p className="mt-1 text-xs md:hidden" style={{ color: grey }}>
-                            {row.dateLabel}, {row.timeLabel} {row.tzLabel} · {row.yes} yes / {row.no} no / {row.maybe} maybe
+                            {row.dateLabel}, {row.timeLabel} {row.tzLabel} · {row.yes} yes /{" "}
+                            {row.no} no / {row.maybe} maybe
                           </p>
                         </TD>
                         <TD className="hidden whitespace-nowrap px-3 py-3 text-right sm:table-cell">
                           <span className="font-semibold">{row.yes}</span>
-                          <span style={{ color: grey }}> / {row.no} / {row.maybe}</span>
+                          <span style={{ color: grey }}>
+                            {" "}
+                            / {row.no} / {row.maybe}
+                          </span>
                         </TD>
                         <TD className="hidden px-3 py-3 lg:table-cell">
                           <span className="whitespace-nowrap">
@@ -446,11 +619,23 @@ export default function Screen() {
                             {row.capacity ? ` of ${row.capacity}` : ""}
                           </span>
                           {row.capacity ? (
-                            <span className="mt-1.5 block h-2 w-20 border-2" style={{ borderColor: row.full ? accent : ink }} aria-hidden="true">
-                              <span className="block h-full" style={{ width: pct + "%", backgroundColor: row.full ? accent : ink }} />
+                            <span
+                              className="mt-1.5 block h-2 w-20 border-2"
+                              style={{ borderColor: row.full ? accent : ink }}
+                              aria-hidden="true"
+                            >
+                              <span
+                                className="block h-full"
+                                style={{
+                                  width: pct + "%",
+                                  backgroundColor: row.full ? accent : ink,
+                                }}
+                              />
                             </span>
                           ) : (
-                            <span className="mt-1 block text-xs" style={{ color: grey }}>No limit</span>
+                            <span className="mt-1 block text-xs" style={{ color: grey }}>
+                              No limit
+                            </span>
                           )}
                         </TD>
                         <TD className="px-3 py-3">
@@ -492,14 +677,20 @@ export default function Screen() {
                           <TD colSpan={6} className="px-3 py-4">
                             <div
                               className="flex flex-col gap-4 border-2 border-l-[6px] px-4 py-3 md:flex-row md:items-center md:justify-between"
-                              style={{ borderColor: hair, borderLeftColor: accent, borderRadius: brand.radius }}
+                              style={{
+                                borderColor: hair,
+                                borderLeftColor: accent,
+                                borderRadius: brand.radius,
+                              }}
                             >
                               <p className="max-w-2xl text-sm leading-relaxed">
                                 <span className="font-semibold">Delete "{row.title}"?</span>{" "}
                                 <span style={{ color: grey }}>
                                   This permanently removes the event, its public link and all{" "}
-                                  <span className="tabular-nums">{row.yes + row.no + row.maybe}</span> RSVPs with the
-                                  guest names and emails. It cannot be undone.
+                                  <span className="tabular-nums">
+                                    {row.yes + row.no + row.maybe}
+                                  </span>{" "}
+                                  RSVPs with the guest names and emails. It cannot be undone.
                                 </span>
                               </p>
                               <div className="flex shrink-0 items-center gap-2">
@@ -507,7 +698,11 @@ export default function Screen() {
                                   type="button"
                                   ref={confirmRef}
                                   className={`${btnBase} bg-white`}
-                                  style={{ borderColor: ink, color: ink, borderRadius: brand.radius }}
+                                  style={{
+                                    borderColor: ink,
+                                    color: ink,
+                                    borderRadius: brand.radius,
+                                  }}
                                   onClick={() => setConfirmId(null)}
                                 >
                                   Keep event
@@ -515,7 +710,12 @@ export default function Screen() {
                                 <Button
                                   type="button"
                                   className={`${btnBase} font-semibold hover:opacity-90`}
-                                  style={{ backgroundColor: accent, borderColor: accent, color: "#ffffff", borderRadius: brand.radius }}
+                                  style={{
+                                    backgroundColor: accent,
+                                    borderColor: accent,
+                                    color: "#ffffff",
+                                    borderRadius: brand.radius,
+                                  }}
                                   onClick={() => remove(row)}
                                 >
                                   Delete event and RSVPs
@@ -534,7 +734,8 @@ export default function Screen() {
         </section>
 
         <p className="mt-4 text-xs leading-relaxed" style={{ color: grey }}>
-          Times are shown in each event's own timezone. RSVPs close by themselves once an event has started.
+          Times are shown in each event's own timezone. RSVPs close by themselves once an event has
+          started.
         </p>
       </div>
     </div>

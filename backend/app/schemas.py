@@ -30,3 +30,74 @@ class UserRead(ApiModel):
     id: str
     email: str
     role: str
+
+
+class SignupRequest(ApiModel):
+    """What POST /auth/signup takes: an email and a plain password to hash (AC-001)."""
+
+    email: str
+    password: str
+
+
+class SignupResponse(ApiModel):
+    """What POST /auth/signup returns: the new organiser's id and a working session
+    token, never the password or its hash (AC-001, NFR-004).
+    """
+
+    id: str
+    token: str
+
+
+class SignInRequest(ApiModel):
+    """What POST /auth/signin takes: an email and a password to check (AC-004, AC-005)."""
+
+    email: str
+    password: str
+
+
+class SignInResponse(ApiModel):
+    """What POST /auth/signin returns: an opaque session token (AC-004)."""
+
+    token: str
+
+
+class SignOutResponse(ApiModel):
+    """What POST /auth/signout returns: confirmation that the session is revoked (AC-006)."""
+
+    revoked: bool
+
+
+class EventCreateRequest(ApiModel):
+    """What POST /events takes: an event's key details (AC-009, AC-010, AC-011).
+
+    Lengths, the capacity range and the future-start check are refused with a clear,
+    field-naming message by the route's logic, not by field constraints here, so every
+    refusal can share one message shape with the rest of the API (NFR-003).
+    """
+
+    title: str
+    description: str | None = None
+    location: str
+    # Split into date, time and timezone (not one combined timestamp) because the
+    # organiser's "future" is judged in their chosen per-event timezone (AC-009), and the
+    # frontend's date/time inputs are themselves separate fields.
+    date: str
+    time: str
+    timezone: str
+    capacity: int | None = None
+
+
+class EventResponse(ApiModel):
+    """What POST /events returns: the stored event and its unique, hard-to-guess public
+    link (AC-009, NFR-007).
+    """
+
+    id: str
+    title: str
+    description: str | None = None
+    location: str
+    date: str
+    time: str
+    timezone: str
+    capacity: int | None = None
+    public_token: str
