@@ -30,6 +30,7 @@ from app.errors import (
     EVENT_RSVP_REOPEN_AFTER_START,
     EVENT_START_IN_PAST,
     EVENT_TITLE_TOO_LONG,
+    GUEST_LIST_RESPONSE_FILTER_INVALID,
     PUBLIC_EVENT_NOT_FOUND,
     RSVP_CLOSED,
     RSVP_EVENT_FULL,
@@ -43,6 +44,8 @@ from app.schemas import (
     EventResponse,
     EventSummary,
     EventUpdateRequest,
+    GuestListResponse,
+    GuestRsvp,
     PublicEventResponse,
     RsvpRequest,
     RsvpResponse,
@@ -66,16 +69,6 @@ class RsvpSubmitRequest(ApiModel):
     email: str
     response: Literal["yes", "no", "maybe"]
     extra_guests: int = 0
-
-
-class GuestRsvp(ApiModel):
-    """One guest list entry: what GET /events/{id}/rsvps returns, one per RSVP."""
-
-    id: str
-    name: str
-    email: str
-    response: str
-    extra_guests: int
 
 
 def _owned_event(session: Session, user: User, event_id: str) -> Event:
@@ -373,18 +366,25 @@ def delete_event(
     "/{event_id}/rsvps",
     responses={
         EVENT_NOT_FOUND[0]: {"description": EVENT_NOT_FOUND[1]},
+        GUEST_LIST_RESPONSE_FILTER_INVALID[0]: {
+            "description": GUEST_LIST_RESPONSE_FILTER_INVALID[1]
+        },
     },
 )
 def list_rsvps(
     event_id: str,
     user: Annotated[User, Depends(current_user)],
     session: Annotated[Session, Depends(get_db)],
-) -> list[GuestRsvp]:
-    """The guest list of the caller's own event: never another organiser's (AC-018,
-    NFR-009), scoped the same way every other `/events/{id}` route is (`_owned_event`).
+    response: Literal["yes", "no", "maybe"] | None = None,
+) -> GuestListResponse:
+    """The guest list of the caller's own event: never another organiser's (AC-036,
+    NFR-008, NFR-009), scoped the same way every other `/events/{id}` route is
+    (`_owned_event`), with name and email exposed only here. Filtering by response
+    (AC-035) narrows the guests shown but never the headcount, which always counts
+    every Yes answer plus its extra guests (AC-034).
     """
-    event = _owned_event(session, user, event_id)
-    return [GuestRsvp.model_validate(rsvp) for rsvp in event.rsvps]
+    _owned_event(session, user, event_id)
+    raise NotImplementedError
 
 
 @router.get(

@@ -123,3 +123,9 @@ RSVP_EVENT_FULL = (
     status.HTTP_409_CONFLICT,
     "This event is full.",
 )
+
+# GET /events/{id}/rsvps (AC-035): the response filter is not one of Yes, No or Maybe.
+GUEST_LIST_RESPONSE_FILTER_INVALID = (
+    status.HTTP_400_BAD_REQUEST,
+    "The response field is invalid: it must be Yes, No or Maybe.",
+)

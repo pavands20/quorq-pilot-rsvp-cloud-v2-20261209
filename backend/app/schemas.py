@@ -188,6 +188,30 @@ class RsvpResponse(ApiModel):
     answered_at: datetime
 
 
+class GuestRsvp(ApiModel):
+    """One guest list entry: what GET /events/{id}/rsvps returns, one per RSVP
+    (AC-034), with the guest's name and email never exposed to any organiser but the
+    event's own (AC-036, NFR-008).
+    """
+
+    id: str
+    name: str
+    email: str
+    response: Literal["yes", "no", "maybe"]
+    extra_guests: int
+    answered_at: datetime
+
+
+class GuestListResponse(ApiModel):
+    """What GET /events/{id}/rsvps returns: the matching guests (AC-034, AC-035) and
+    the total headcount of Yes answers plus their extra guests, counted across every
+    guest regardless of any response filter applied (AC-034).
+    """
+
+    guests: list[GuestRsvp]
+    headcount: int
+
+
 class EventSummary(ApiModel):
     """One entry of GET /events: an owned event's date, title and its Yes/No/Maybe
     response counts (AC-017), listed upcoming first then past (AC-018 keeps this to

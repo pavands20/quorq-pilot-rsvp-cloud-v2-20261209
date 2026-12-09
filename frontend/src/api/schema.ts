@@ -178,8 +178,11 @@ export interface paths {
         };
         /**
          * List Rsvps
-         * @description The guest list of the caller's own event: never another organiser's (AC-018,
-         *     NFR-009), scoped the same way every other `/events/{id}` route is (`_owned_event`).
+         * @description The guest list of the caller's own event: never another organiser's (AC-036,
+         *     NFR-008, NFR-009), scoped the same way every other `/events/{id}` route is
+         *     (`_owned_event`), with name and email exposed only here. Filtering by response
+         *     (AC-035) narrows the guests shown but never the headcount, which always counts
+         *     every Yes answer plus its extra guests (AC-034).
          */
         get: operations["list_rsvps_events__event_id__rsvps_get"];
         put?: never;
@@ -419,8 +422,22 @@ export interface components {
             capacity?: number | null;
         };
         /**
+         * GuestListResponse
+         * @description What GET /events/{id}/rsvps returns: the matching guests (AC-034, AC-035) and
+         *     the total headcount of Yes answers plus their extra guests, counted across every
+         *     guest regardless of any response filter applied (AC-034).
+         */
+        GuestListResponse: {
+            /** Guests */
+            guests: components["schemas"]["GuestRsvp"][];
+            /** Headcount */
+            headcount: number;
+        };
+        /**
          * GuestRsvp
-         * @description One guest list entry: what GET /events/{id}/rsvps returns, one per RSVP.
+         * @description One guest list entry: what GET /events/{id}/rsvps returns, one per RSVP
+         *     (AC-034), with the guest's name and email never exposed to any organiser but the
+         *     event's own (AC-036, NFR-008).
          */
         GuestRsvp: {
             /** Id */
@@ -429,10 +446,18 @@ export interface components {
             name: string;
             /** Email */
             email: string;
-            /** Response */
-            response: string;
+            /**
+             * Response
+             * @enum {string}
+             */
+            response: "yes" | "no" | "maybe";
             /** Extraguests */
             extraGuests: number;
+            /**
+             * Answeredat
+             * Format: date-time
+             */
+            answeredAt: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1036,7 +1061,9 @@ export interface operations {
     };
     list_rsvps_events__event_id__rsvps_get: {
         parameters: {
-            query?: never;
+            query?: {
+                response?: ("yes" | "no" | "maybe") | null;
+            };
             header?: never;
             path: {
                 event_id: string;
@@ -1051,8 +1078,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GuestRsvp"][];
+                    "application/json": components["schemas"]["GuestListResponse"];
                 };
+            };
+            /** @description The response field is invalid: it must be Yes, No or Maybe. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Event not found. */
             404: {

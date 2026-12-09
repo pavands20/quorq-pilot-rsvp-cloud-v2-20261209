@@ -494,7 +494,7 @@
           "Events"
         ],
         "summary": "List Rsvps",
-        "description": "The guest list of the caller's own event: never another organiser's (AC-018,\nNFR-009), scoped the same way every other `/events/{id}` route is (`_owned_event`).",
+        "description": "The guest list of the caller's own event: never another organiser's (AC-036,\nNFR-008, NFR-009), scoped the same way every other `/events/{id}` route is\n(`_owned_event`), with name and email exposed only here. Filtering by response\n(AC-035) narrows the guests shown but never the headcount, which always counts\nevery Yes answer plus its extra guests (AC-034).",
         "operationId": "list_rsvps_events__event_id__rsvps_get",
         "security": [
           {
@@ -510,6 +510,27 @@
               "type": "string",
               "title": "Event Id"
             }
+          },
+          {
+            "name": "response",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "yes",
+                    "no",
+                    "maybe"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Response"
+            }
           }
         ],
         "responses": {
@@ -518,17 +539,16 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/GuestRsvp"
-                  },
-                  "title": "Response List Rsvps Events  Event Id  Rsvps Get"
+                  "$ref": "#/components/schemas/GuestListResponse"
                 }
               }
             }
           },
           "404": {
             "description": "Event not found."
+          },
+          "400": {
+            "description": "The response field is invalid: it must be Yes, No or Maybe."
           },
           "422": {
             "description": "Validation Error",
@@ -1063,6 +1083,28 @@
         "title": "EventUpdateRequest",
         "description": "What PATCH /events/{id} takes: any subset of an event's fields to change\n(AC-012). Every field is optional here (unlike EventCreateRequest): only the\nfields the organiser actually sends are changed, everything else on the event\nstays as it was. The same validation rules as creation apply to any field sent."
       },
+      "GuestListResponse": {
+        "properties": {
+          "guests": {
+            "items": {
+              "$ref": "#/components/schemas/GuestRsvp"
+            },
+            "type": "array",
+            "title": "Guests"
+          },
+          "headcount": {
+            "type": "integer",
+            "title": "Headcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "guests",
+          "headcount"
+        ],
+        "title": "GuestListResponse",
+        "description": "What GET /events/{id}/rsvps returns: the matching guests (AC-034, AC-035) and\nthe total headcount of Yes answers plus their extra guests, counted across every\nguest regardless of any response filter applied (AC-034)."
+      },
       "GuestRsvp": {
         "properties": {
           "id": {
@@ -1079,11 +1121,21 @@
           },
           "response": {
             "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "maybe"
+            ],
             "title": "Response"
           },
           "extraGuests": {
             "type": "integer",
             "title": "Extraguests"
+          },
+          "answeredAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Answeredat"
           }
         },
         "type": "object",
@@ -1092,10 +1144,11 @@
           "name",
           "email",
           "response",
-          "extraGuests"
+          "extraGuests",
+          "answeredAt"
         ],
         "title": "GuestRsvp",
-        "description": "One guest list entry: what GET /events/{id}/rsvps returns, one per RSVP."
+        "description": "One guest list entry: what GET /events/{id}/rsvps returns, one per RSVP\n(AC-034), with the guest's name and email never exposed to any organiser but the\nevent's own (AC-036, NFR-008)."
       },
       "HTTPValidationError": {
         "properties": {
