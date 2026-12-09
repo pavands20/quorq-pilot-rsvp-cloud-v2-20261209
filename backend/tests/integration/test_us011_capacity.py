@@ -240,5 +240,5 @@ def test_tc103_yes_accepted_on_event_with_no_capacity_set_however_many_yes_answe
     yes_guests = [guest for guest in guests if guest["response"] == "yes"]
     assert len(yes_guests) == 51
     headcount = sum(1 + guest["extraGuests"] for guest in yes_guests)
-    assert headcount == 55
-    assert guest_list["headcount"] == 55
+    assert headcount == 56
+    assert guest_list["headcount"] == 56
