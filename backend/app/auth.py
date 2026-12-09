@@ -29,6 +29,7 @@ from app.models import User
 
 ADMIN_ROLE = "admin"
 USER_ROLE = "user"
+ORGANISER_ROLE = "organiser"
 TOKEN_LIFETIME = timedelta(hours=12)
 
 _ALGORITHM = "HS256"
@@ -88,6 +89,11 @@ def ensure_user(session: Session, *, email: str, password: str, role: str) -> bo
     session.add(User(**values))
     session.flush()
     return True
+
+
+def user_id(user: User) -> str:
+    """The user's primary key as a string, whatever type the data model gave it."""
+    return str(getattr(user, _KEY))
 
 
 def issue_token(user: User) -> str:

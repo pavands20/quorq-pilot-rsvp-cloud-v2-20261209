@@ -1,14 +1,13 @@
 // @ts-nocheck -- generated from the approved design under its JS runtime contract; not hand-written TypeScript.
-/* eslint-disable @typescript-eslint/no-unused-vars */
+
 import React from "react";
 
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Button, Input, Label, Select, Table, THead, TBody, TR, TH, TD, Empty } = UI;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+
 const { Check, X, AlertCircle, CheckCircle } = Icons;
 
 const EVENT = {
@@ -78,7 +77,8 @@ export default function Screen() {
     const next = {};
     if (!name.trim()) next.name = "Enter your name so the organiser knows who answered.";
     if (!email.trim()) next.email = "Enter your email address.";
-    else if (!EMAIL_RE.test(email.trim())) next.email = "That address needs an @ and a domain, like rosa@northquay.co.uk.";
+    else if (!EMAIL_RE.test(email.trim()))
+      next.email = "That address needs an @ and a domain, like rosa@northquay.co.uk.";
     if (!response) next.response = "Choose Yes, No or Maybe.";
     if (!next.response && response === "Yes" && isFull) next.capacity = "This event is full";
     setErrors(next);
@@ -88,7 +88,9 @@ export default function Screen() {
     setPhase("saving");
     timer.current = setTimeout(() => {
       if (scenario === "failing") {
-        setSaveError("Your answer did not reach the organiser: the connection dropped while saving. Nothing you typed was lost.");
+        setSaveError(
+          "Your answer did not reach the organiser: the connection dropped while saving. Nothing you typed was lost.",
+        );
         setPhase("form");
       } else {
         setWasUpdate(KNOWN_EMAILS.indexOf(email.trim().toLowerCase()) > -1);
@@ -103,7 +105,12 @@ export default function Screen() {
   function FieldError({ id, children }) {
     if (!children) return null;
     return (
-      <p id={id} role="alert" className="mt-1.5 flex gap-1.5 text-[13px] leading-snug" style={{ color: accent }}>
+      <p
+        id={id}
+        role="alert"
+        className="mt-1.5 flex gap-1.5 text-[13px] leading-snug"
+        style={{ color: accent }}
+      >
         <AlertCircle size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
         <span>{children}</span>
       </p>
@@ -118,7 +125,10 @@ export default function Screen() {
   ];
 
   return (
-    <div className="min-h-full px-4 py-8 sm:px-6 lg:px-10" style={{ backgroundColor: paper, color: ink, fontFamily: brand.fontBody }}>
+    <div
+      className="min-h-full px-4 py-8 sm:px-6 lg:px-10"
+      style={{ backgroundColor: paper, color: ink, fontFamily: brand.fontBody }}
+    >
       <style>{`
         @keyframes obsIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
         .obs-in { animation: obsIn 170ms ease-out both; }
@@ -152,14 +162,23 @@ export default function Screen() {
               <div className="h-4 w-40" style={{ backgroundColor: "rgba(17,17,17,0.12)" }} />
               <div className="mt-5 space-y-px" style={{ border: rule2 }}>
                 {[0, 1, 2, 3].map((i) => (
-                  <div key={i} className="h-11" style={{ backgroundColor: i % 2 ? "rgba(17,17,17,0.05)" : "rgba(17,17,17,0.09)" }} />
+                  <div
+                    key={i}
+                    className="h-11"
+                    style={{
+                      backgroundColor: i % 2 ? "rgba(17,17,17,0.05)" : "rgba(17,17,17,0.09)",
+                    }}
+                  />
                 ))}
               </div>
               <div className="mt-6 h-3 w-full" style={{ backgroundColor: "rgba(17,17,17,0.09)" }} />
               <div className="mt-2 h-3 w-4/5" style={{ backgroundColor: "rgba(17,17,17,0.09)" }} />
             </div>
             <div className="lg:col-span-5">
-              <div className="h-[320px]" style={{ border: rule2, backgroundColor: "rgba(17,17,17,0.04)" }} />
+              <div
+                className="h-[320px]"
+                style={{ border: rule2, backgroundColor: "rgba(17,17,17,0.04)" }}
+              />
             </div>
             <p className="text-[13px] lg:col-span-12" style={{ color: quiet }}>
               Opening the invitation.
@@ -176,17 +195,26 @@ export default function Screen() {
           <div className="mt-8 grid gap-10 lg:grid-cols-12 lg:gap-12">
             {/* Event details */}
             <section className="lg:col-span-7">
-              <h2 className="text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: quiet }}>
+              <h2
+                className="text-[11px] font-bold uppercase tracking-[0.14em]"
+                style={{ color: quiet }}
+              >
                 Event details
               </h2>
               <div className="mt-4" style={{ border: rule2, fontVariantNumeric: "tabular-nums" }}>
                 <Table className="w-full text-left">
                   <THead>
                     <TR style={{ borderBottom: rule2 }}>
-                      <TH scope="col" className="w-[34%] px-3 py-2 text-[11px] font-bold uppercase tracking-[0.12em]">
+                      <TH
+                        scope="col"
+                        className="w-[34%] px-3 py-2 text-[11px] font-bold uppercase tracking-[0.12em]"
+                      >
                         Detail
                       </TH>
-                      <TH scope="col" className="px-3 py-2 text-[11px] font-bold uppercase tracking-[0.12em]">
+                      <TH
+                        scope="col"
+                        className="px-3 py-2 text-[11px] font-bold uppercase tracking-[0.12em]"
+                      >
                         Value
                       </TH>
                     </TR>
@@ -194,14 +222,22 @@ export default function Screen() {
                   <TBody>
                     {detailRows.map((r) => (
                       <TR key={r.k} style={{ borderBottom: hair }}>
-                        <TH scope="row" className="px-3 py-2.5 align-top text-[13px] font-semibold" style={{ color: quiet }}>
+                        <TH
+                          scope="row"
+                          className="px-3 py-2.5 align-top text-[13px] font-semibold"
+                          style={{ color: quiet }}
+                        >
                           {r.k}
                         </TH>
                         <TD className="px-3 py-2.5 align-top text-[15px]">{r.v}</TD>
                       </TR>
                     ))}
                     <TR>
-                      <TH scope="row" className="px-3 py-2.5 align-top text-[13px] font-semibold" style={{ color: quiet }}>
+                      <TH
+                        scope="row"
+                        className="px-3 py-2.5 align-top text-[13px] font-semibold"
+                        style={{ color: quiet }}
+                      >
                         RSVPs
                       </TH>
                       <TD className="px-3 py-2.5 align-top text-[15px]">
@@ -212,7 +248,11 @@ export default function Screen() {
                             color: rsvpsClosed ? accent : ink,
                           }}
                         >
-                          {rsvpsClosed ? <X size={13} aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
+                          {rsvpsClosed ? (
+                            <X size={13} aria-hidden="true" />
+                          ) : (
+                            <Check size={13} aria-hidden="true" />
+                          )}
                           {rsvpsClosed ? "Closed" : "Open"}
                         </span>
                       </TD>
@@ -221,7 +261,10 @@ export default function Screen() {
                 </Table>
               </div>
 
-              <h3 className="mt-7 text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: quiet }}>
+              <h3
+                className="mt-7 text-[11px] font-bold uppercase tracking-[0.14em]"
+                style={{ color: quiet }}
+              >
                 About this event
               </h3>
               {EVENT.description.split("\n\n").map((p, i) => (
@@ -234,9 +277,21 @@ export default function Screen() {
             {/* RSVP panel */}
             <section className="lg:col-span-5">
               <div style={{ border: rule2 }}>
-                <div className="px-5 py-4" style={{ borderBottom: rule2, backgroundColor: ink, color: paper }}>
-                  <h2 className="text-[19px] font-bold tracking-[-0.01em]" style={{ fontFamily: brand.fontHeading }}>
-                    {phase === "saved" ? (wasUpdate ? "Answer updated" : "Answer received") : rsvpsClosed ? "RSVPs are closed" : "Your answer"}
+                <div
+                  className="px-5 py-4"
+                  style={{ borderBottom: rule2, backgroundColor: ink, color: paper }}
+                >
+                  <h2
+                    className="text-[19px] font-bold tracking-[-0.01em]"
+                    style={{ fontFamily: brand.fontHeading }}
+                  >
+                    {phase === "saved"
+                      ? wasUpdate
+                        ? "Answer updated"
+                        : "Answer received"
+                      : rsvpsClosed
+                        ? "RSVPs are closed"
+                        : "Your answer"}
                   </h2>
                 </div>
 
@@ -244,11 +299,18 @@ export default function Screen() {
                   <div className="px-5 py-6">
                     <p className="text-[15px] leading-relaxed">
                       {scenario === "started"
-                        ? "This event started on " + EVENT.date_label + " at " + EVENT.time_label + " " + EVENT.timezone_label + ", so answers are no longer taken."
+                        ? "This event started on " +
+                          EVENT.date_label +
+                          " at " +
+                          EVENT.time_label +
+                          " " +
+                          EVENT.timezone_label +
+                          ", so answers are no longer taken."
                         : "The organiser stopped taking answers for this event. New answers and changes cannot be accepted."}
                     </p>
                     <p className="mt-4 text-[13px] leading-relaxed" style={{ color: quiet }}>
-                      Still want to come? Contact the organiser directly, the way you were sent this link.
+                      Still want to come? Contact the organiser directly, the way you were sent this
+                      link.
                     </p>
                   </div>
                 ) : phase === "saved" ? (
@@ -261,14 +323,21 @@ export default function Screen() {
                           : "The organiser has your answer. Nothing else to do."}
                       </span>
                     </p>
-                    <dl className="mt-5 text-[14px]" style={{ borderTop: hair, fontVariantNumeric: "tabular-nums" }}>
+                    <dl
+                      className="mt-5 text-[14px]"
+                      style={{ borderTop: hair, fontVariantNumeric: "tabular-nums" }}
+                    >
                       {[
                         ["Name", name],
                         ["Email", email],
                         ["Response", response],
                         ["Extra guests", response === "Yes" ? extras : "0"],
                       ].map(([k, v]) => (
-                        <div key={k} className="flex justify-between gap-4 py-2.5" style={{ borderBottom: hair }}>
+                        <div
+                          key={k}
+                          className="flex justify-between gap-4 py-2.5"
+                          style={{ borderBottom: hair }}
+                        >
                           <dt className="text-[13px] font-semibold" style={{ color: quiet }}>
                             {k}
                           </dt>
@@ -288,8 +357,15 @@ export default function Screen() {
                 ) : (
                   <form className="px-5 py-5" onSubmit={submit} noValidate>
                     {saveError ? (
-                      <div className="obs-in mb-5 px-3 py-3" role="alert" style={{ border: "2px solid " + accent }}>
-                        <p className="flex gap-2 text-[14px] leading-snug" style={{ color: accent }}>
+                      <div
+                        className="obs-in mb-5 px-3 py-3"
+                        role="alert"
+                        style={{ border: "2px solid " + accent }}
+                      >
+                        <p
+                          className="flex gap-2 text-[14px] leading-snug"
+                          style={{ color: accent }}
+                        >
                           <AlertCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
                           <span>{saveError}</span>
                         </p>
@@ -308,7 +384,10 @@ export default function Screen() {
                         aria-invalid={errors.name ? "true" : undefined}
                         aria-describedby={errors.name ? "err-name" : undefined}
                         className={"obs-focus mt-1.5 " + fieldCls}
-                        style={{ borderColor: errors.name ? accent : ink, borderRadius: brand.radius }}
+                        style={{
+                          borderColor: errors.name ? accent : ink,
+                          borderRadius: brand.radius,
+                        }}
                       />
                       <FieldError id="err-name">{errors.name}</FieldError>
                     </div>
@@ -318,7 +397,8 @@ export default function Screen() {
                         Email
                       </Label>
                       <p className="mt-1 text-[12.5px] leading-snug" style={{ color: quiet }}>
-                        Answered before? Use the same address and your new answer replaces the old one.
+                        Answered before? Use the same address and your new answer replaces the old
+                        one.
                       </p>
                       <Input
                         id="rsvp-email"
@@ -328,7 +408,10 @@ export default function Screen() {
                         aria-invalid={errors.email ? "true" : undefined}
                         aria-describedby={errors.email ? "err-email" : undefined}
                         className={"obs-focus mt-1.5 " + fieldCls}
-                        style={{ borderColor: errors.email ? accent : ink, borderRadius: brand.radius }}
+                        style={{
+                          borderColor: errors.email ? accent : ink,
+                          borderRadius: brand.radius,
+                        }}
                       />
                       <FieldError id="err-email">{errors.email}</FieldError>
                     </div>
@@ -353,7 +436,11 @@ export default function Screen() {
                                 onChange={() => {
                                   setResponse(opt);
                                   if (opt !== "Yes") setExtras("0");
-                                  setErrors((p) => ({ ...p, response: undefined, capacity: undefined }));
+                                  setErrors((p) => ({
+                                    ...p,
+                                    response: undefined,
+                                    capacity: undefined,
+                                  }));
                                 }}
                                 className="peer sr-only"
                               />
@@ -395,19 +482,31 @@ export default function Screen() {
                           }}
                           options={EXTRA_OPTIONS}
                           className={"obs-focus mt-1.5 " + fieldCls}
-                          style={{ borderColor: ink, borderRadius: brand.radius, fontVariantNumeric: "tabular-nums" }}
+                          style={{
+                            borderColor: ink,
+                            borderRadius: brand.radius,
+                            fontVariantNumeric: "tabular-nums",
+                          }}
                         />
                       </div>
                     ) : null}
 
                     {errors.capacity ? (
-                      <div className="obs-in mt-5 px-3 py-3" role="alert" style={{ border: "2px solid " + accent }}>
-                        <p className="flex items-center gap-2 text-[15px] font-bold" style={{ color: accent }}>
+                      <div
+                        className="obs-in mt-5 px-3 py-3"
+                        role="alert"
+                        style={{ border: "2px solid " + accent }}
+                      >
+                        <p
+                          className="flex items-center gap-2 text-[15px] font-bold"
+                          style={{ color: accent }}
+                        >
                           <AlertCircle size={16} aria-hidden="true" className="shrink-0" />
                           This event is full
                         </p>
                         <p className="mt-1.5 text-[13.5px] leading-snug" style={{ color: ink }}>
-                          There is no room left for another Yes. No and Maybe are still accepted, and the organiser will see them.
+                          There is no room left for another Yes. No and Maybe are still accepted,
+                          and the organiser will see them.
                         </p>
                       </div>
                     ) : null}
@@ -432,7 +531,10 @@ export default function Screen() {
 
         <div className="mt-12" style={{ borderTop: rule2 }}>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-2 pt-3">
-            <span className="mr-1 text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: quiet }}>
+            <span
+              className="mr-1 text-[11px] font-bold uppercase tracking-[0.14em]"
+              style={{ color: quiet }}
+            >
               Preview state
             </span>
             {SCENARIOS.map((s) => {

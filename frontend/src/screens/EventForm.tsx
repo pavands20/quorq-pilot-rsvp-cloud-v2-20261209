@@ -7,9 +7,8 @@ import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Button, Input, Textarea, Label, Select, Badge, Empty } = UI;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+
 const { Home, Calendar, Clock, Edit, ArrowLeft, AlertCircle, CheckCircle } = Icons;
 
 const SESSION = { organiser_id: "org_41d", email: "ravi.menon@nottsbadminton.org" };
@@ -152,7 +151,8 @@ export default function Screen() {
     else if (title.length > MAX.title)
       e.title = "Title is " + title.length + " characters. Keep it to 120 or fewer.";
     if (v.description.length > MAX.description)
-      e.description = "Description is " + v.description.length + " characters. Keep it to 2000 or fewer.";
+      e.description =
+        "Description is " + v.description.length + " characters. Keep it to 2000 or fewer.";
     const loc = v.location.trim();
     if (!loc) e.location = "Enter where the event takes place.";
     else if (loc.length > MAX.location)
@@ -162,13 +162,15 @@ export default function Screen() {
     if (v.date && v.time) {
       const when = new Date(v.date + "T" + v.time);
       if (!isNaN(when) && when.getTime() <= Date.now())
-        e.date = "That start time has already passed in " + v.timezone + ". Pick a future date and time.";
+        e.date =
+          "That start time has already passed in " + v.timezone + ". Pick a future date and time.";
     }
     const cap = v.capacity.trim();
     if (cap !== "") {
       const n = Number(cap);
       if (!/^\d+$/.test(cap) || n < 1 || n > 1000)
-        e.capacity = "Capacity must be a whole number from 1 to 1000. Leave it empty for unlimited.";
+        e.capacity =
+          "Capacity must be a whole number from 1 to 1000. Leave it empty for unlimited.";
     }
     return e;
   };
@@ -207,7 +209,12 @@ export default function Screen() {
     if (!values.date) return "Date not set yet";
     const d = new Date(values.date + "T" + (values.time || "00:00"));
     if (isNaN(d)) return "Date not set yet";
-    return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    return d.toLocaleDateString("en-GB", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
   };
   const tzLabel = (TIMEZONES.find((t) => t.value === values.timezone) || TIMEZONES[0]).label;
 
@@ -220,7 +227,9 @@ export default function Screen() {
   const inputClass = "ef-f w-full border-2 bg-white px-3 py-2 text-base";
 
   const css =
-    ".ef-f:focus-visible{outline:2px solid " + accent + ";outline-offset:2px}" +
+    ".ef-f:focus-visible{outline:2px solid " +
+    accent +
+    ";outline-offset:2px}" +
     "@keyframes ef-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}" +
     ".ef-in{animation:ef-in .18s ease-out}" +
     "@keyframes ef-pulse{0%,100%{opacity:.45}50%{opacity:.18}}" +
@@ -242,12 +251,15 @@ export default function Screen() {
       </button>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-6">
         <div className="max-w-xl">
-          <h1 className="text-[32px] font-bold leading-none tracking-tight" style={{ color: ink, fontFamily: brand.fontHeading }}>
+          <h1
+            className="text-[32px] font-bold leading-none tracking-tight"
+            style={{ color: ink, fontFamily: brand.fontHeading }}
+          >
             Edit event
           </h1>
           <p className="mt-3 text-sm leading-relaxed" style={{ color: mute }}>
-            The same rules apply when you create an event and when you correct one. Saved changes show on the public page
-            straight away, and every RSVP already given is kept.
+            The same rules apply when you create an event and when you correct one. Saved changes
+            show on the public page straight away, and every RSVP already given is kept.
           </p>
         </div>
         <div className="text-xs" style={{ color: mute }}>
@@ -265,7 +277,10 @@ export default function Screen() {
 
   if (phase === "denied") {
     return (
-      <div className="mx-auto max-w-5xl p-6" style={{ fontFamily: brand.fontBody, backgroundColor: brand.backgroundColor }}>
+      <div
+        className="mx-auto max-w-5xl p-6"
+        style={{ fontFamily: brand.fontBody, backgroundColor: brand.backgroundColor }}
+      >
         <style>{css}</style>
         {header}
         <div className="mt-8 border-2 p-8" style={{ borderColor: ink }}>
@@ -276,7 +291,11 @@ export default function Screen() {
               <Button
                 onClick={() => navigate("events")}
                 className="ef-f min-h-[44px] px-5 font-bold"
-                style={{ backgroundColor: ink, color: brand.backgroundColor, borderRadius: brand.radius }}
+                style={{
+                  backgroundColor: ink,
+                  color: brand.backgroundColor,
+                  borderRadius: brand.radius,
+                }}
               >
                 Back to my events
               </Button>
@@ -289,16 +308,26 @@ export default function Screen() {
 
   if (phase === "loading") {
     return (
-      <div className="mx-auto max-w-5xl p-6" style={{ fontFamily: brand.fontBody, backgroundColor: brand.backgroundColor }}>
+      <div
+        className="mx-auto max-w-5xl p-6"
+        style={{ fontFamily: brand.fontBody, backgroundColor: brand.backgroundColor }}
+      >
         <style>{css}</style>
         {header}
-        <p className="mt-6 text-xs font-bold uppercase" style={{ letterSpacing: "0.1em", color: mute }}>
+        <p
+          className="mt-6 text-xs font-bold uppercase"
+          style={{ letterSpacing: "0.1em", color: mute }}
+        >
           Loading event details
         </p>
         <div className="mt-4 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-6 border-2 p-6" style={{ borderColor: ink }}>
             {[72, 140, 56, 56, 96].map((h, i) => (
-              <div key={i} className="ef-sk" style={{ height: h, backgroundColor: ink, opacity: 0.3 }} />
+              <div
+                key={i}
+                className="ef-sk"
+                style={{ height: h, backgroundColor: ink, opacity: 0.3 }}
+              />
             ))}
           </div>
           <div className="ef-sk border-2" style={{ borderColor: ink, height: 260 }} />
@@ -308,14 +337,21 @@ export default function Screen() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl p-6" style={{ fontFamily: brand.fontBody, backgroundColor: brand.backgroundColor }}>
+    <div
+      className="mx-auto max-w-5xl p-6"
+      style={{ fontFamily: brand.fontBody, backgroundColor: brand.backgroundColor }}
+    >
       <style>{css}</style>
       {header}
 
       <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
         <form onSubmit={onSubmit} noValidate className="min-w-0">
           {done ? (
-            <div className="ef-in mb-6 flex flex-wrap items-start gap-4 border-2 p-4" role="status" style={{ borderColor: ink }}>
+            <div
+              className="ef-in mb-6 flex flex-wrap items-start gap-4 border-2 p-4"
+              role="status"
+              style={{ borderColor: ink }}
+            >
               <CheckCircle size={20} aria-hidden="true" style={{ color: ink }} className="mt-0.5" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold" style={{ color: ink }}>
@@ -349,8 +385,8 @@ export default function Screen() {
           {errorKeys.length ? (
             <div className="ef-in mb-6 border-2 p-4" role="alert" style={{ borderColor: accent }}>
               <p className="text-sm font-bold" style={{ color: accent }}>
-                {errorKeys.length} {errorKeys.length === 1 ? "field needs" : "fields need"} fixing before this event can be
-                saved. Nothing you typed was lost.
+                {errorKeys.length} {errorKeys.length === 1 ? "field needs" : "fields need"} fixing
+                before this event can be saved. Nothing you typed was lost.
               </p>
               <ul className="mt-2 space-y-1">
                 {errorKeys.map((k) => (
@@ -370,7 +406,10 @@ export default function Screen() {
           ) : null}
 
           <div className="border-2 p-6" style={{ borderColor: ink }}>
-            <h2 className="text-lg font-bold tracking-tight" style={{ color: ink, fontFamily: brand.fontHeading }}>
+            <h2
+              className="text-lg font-bold tracking-tight"
+              style={{ color: ink, fontFamily: brand.fontHeading }}
+            >
               What is happening
             </h2>
             <div className="mt-5 space-y-6">
@@ -416,7 +455,10 @@ export default function Screen() {
 
             <div className="my-6 border-t-2" style={{ borderColor: ink }} />
 
-            <h2 className="text-lg font-bold tracking-tight" style={{ color: ink, fontFamily: brand.fontHeading }}>
+            <h2
+              className="text-lg font-bold tracking-tight"
+              style={{ color: ink, fontFamily: brand.fontHeading }}
+            >
               When it starts
             </h2>
             <div className="mt-5 grid gap-6 sm:grid-cols-2">
@@ -445,7 +487,11 @@ export default function Screen() {
                 />
               </Field>
               <div className="sm:col-span-2">
-                <Field id="ef-timezone" label="Timezone" hint="Guests see the date and time in this zone, whatever their own.">
+                <Field
+                  id="ef-timezone"
+                  label="Timezone"
+                  hint="Guests see the date and time in this zone, whatever their own."
+                >
                   <Select
                     id="ef-timezone"
                     value={values.timezone}
@@ -465,7 +511,10 @@ export default function Screen() {
 
             <div className="my-6 border-t-2" style={{ borderColor: ink }} />
 
-            <h2 className="text-lg font-bold tracking-tight" style={{ color: ink, fontFamily: brand.fontHeading }}>
+            <h2
+              className="text-lg font-bold tracking-tight"
+              style={{ color: ink, fontFamily: brand.fontHeading }}
+            >
               Where and how many
             </h2>
             <div className="mt-5 space-y-6">
@@ -509,7 +558,9 @@ export default function Screen() {
                     aria-describedby={errors.capacity ? "ef-capacity-err" : undefined}
                   />
                   <span className="text-sm" style={{ color: mute }}>
-                    {values.capacity.trim() === "" ? "Unlimited places" : "Places, including extra guests"}
+                    {values.capacity.trim() === ""
+                      ? "Unlimited places"
+                      : "Places, including extra guests"}
                   </span>
                 </div>
               </Field>
@@ -575,33 +626,57 @@ export default function Screen() {
         </form>
 
         <aside className="h-fit border-2 lg:sticky lg:top-6" style={{ borderColor: ink }}>
-          <div className="flex items-center justify-between border-b-2 px-4 py-3" style={{ borderColor: ink }}>
-            <h2 className="text-xs font-bold uppercase" style={{ letterSpacing: "0.1em", color: ink }}>
+          <div
+            className="flex items-center justify-between border-b-2 px-4 py-3"
+            style={{ borderColor: ink }}
+          >
+            <h2
+              className="text-xs font-bold uppercase"
+              style={{ letterSpacing: "0.1em", color: ink }}
+            >
               Guest preview
             </h2>
             {dirty ? (
               <Badge
                 className="border-2 px-2 py-0.5 text-[11px] font-bold uppercase"
-                style={{ borderColor: accent, color: accent, backgroundColor: brand.backgroundColor, borderRadius: brand.radius }}
+                style={{
+                  borderColor: accent,
+                  color: accent,
+                  backgroundColor: brand.backgroundColor,
+                  borderRadius: brand.radius,
+                }}
               >
                 Unsaved
               </Badge>
             ) : null}
           </div>
           <div className="space-y-5 p-4">
-            <p className="text-xl font-bold leading-tight tracking-tight" style={{ color: ink, fontFamily: brand.fontHeading }}>
+            <p
+              className="text-xl font-bold leading-tight tracking-tight"
+              style={{ color: ink, fontFamily: brand.fontHeading }}
+            >
               {values.title.trim() || "Untitled event"}
             </p>
             <dl className="space-y-3 text-sm" style={{ fontVariantNumeric: "tabular-nums" }}>
               <div className="flex gap-3">
-                <Calendar size={15} aria-hidden="true" className="mt-0.5 shrink-0" style={{ color: mute }} />
+                <Calendar
+                  size={15}
+                  aria-hidden="true"
+                  className="mt-0.5 shrink-0"
+                  style={{ color: mute }}
+                />
                 <div>
                   <dt className="sr-only">Date</dt>
                   <dd style={{ color: ink }}>{prettyDate()}</dd>
                 </div>
               </div>
               <div className="flex gap-3">
-                <Clock size={15} aria-hidden="true" className="mt-0.5 shrink-0" style={{ color: mute }} />
+                <Clock
+                  size={15}
+                  aria-hidden="true"
+                  className="mt-0.5 shrink-0"
+                  style={{ color: mute }}
+                />
                 <div>
                   <dt className="sr-only">Start time</dt>
                   <dd style={{ color: ink }}>
@@ -613,16 +688,25 @@ export default function Screen() {
                 </div>
               </div>
               <div className="flex gap-3">
-                <Home size={15} aria-hidden="true" className="mt-0.5 shrink-0" style={{ color: mute }} />
+                <Home
+                  size={15}
+                  aria-hidden="true"
+                  className="mt-0.5 shrink-0"
+                  style={{ color: mute }}
+                />
                 <div>
                   <dt className="sr-only">Location</dt>
                   <dd style={{ color: ink }}>{values.location.trim() || "Location not set yet"}</dd>
                 </div>
               </div>
             </dl>
-            <p className="text-sm leading-relaxed" style={{ color: values.description.trim() ? ink : mute }}>
+            <p
+              className="text-sm leading-relaxed"
+              style={{ color: values.description.trim() ? ink : mute }}
+            >
               {values.description.trim()
-                ? values.description.trim().slice(0, 240) + (values.description.trim().length > 240 ? "…" : "")
+                ? values.description.trim().slice(0, 240) +
+                  (values.description.trim().length > 240 ? "…" : "")
                 : "No description yet. Guests see only the title, date, time and place."}
             </p>
           </div>

@@ -30,3 +30,19 @@ class UserRead(ApiModel):
     id: str
     email: str
     role: str
+
+
+class SignupRequest(ApiModel):
+    """What POST /auth/signup takes: an email and a plain password to hash (AC-001)."""
+
+    email: str
+    password: str
+
+
+class SignupResponse(ApiModel):
+    """What POST /auth/signup returns: the new organiser's id and a working session
+    token, never the password or its hash (AC-001, NFR-004).
+    """
+
+    id: str
+    token: str
