@@ -150,6 +150,15 @@ def event_starts_in_the_future(date: str, time: str, timezone: str) -> bool:
     return starts_at > datetime.now(starts_at.tzinfo)
 
 
+def event_accepts_rsvps(event: Event) -> bool:
+    """Whether RSVPs are currently open for this event (AC-033): the organiser's own
+    `is_rsvp_open` toggle (US-012) is not enough on its own, because an event auto-closes
+    the moment its start time, read in its own timezone, has passed, with no manual
+    action needed from the organiser.
+    """
+    return event.is_rsvp_open and event_starts_in_the_future(event.date, event.time, event.timezone)
+
+
 def _unique_public_token(session: Session) -> str:
     """A fresh token, regenerated on the vanishingly unlikely chance of a collision
     (AC-009, NFR-007): each event's public link must be unique.
@@ -436,7 +445,7 @@ def get_public_event(
         date=event.date,
         time=event.time,
         timezone=event.timezone,
-        is_open=event.is_rsvp_open,
+        is_open=event_accepts_rsvps(event),
     )
 
 
@@ -462,7 +471,7 @@ def submit_rsvp(
     event = session.scalars(select(Event).where(Event.public_token == token)).first()
     if event is None:
         raise HTTPException(*PUBLIC_EVENT_NOT_FOUND)
-    if not event.is_rsvp_open:
+    if not event_accepts_rsvps(event):
         raise HTTPException(*RSVPS_CLOSED)
     existing = session.scalars(
         select(Rsvp).where(Rsvp.event_id == event.id, Rsvp.email == body.email)
@@ -550,7 +559,7 @@ def submit_guest_rsvp(
     event = session.scalars(select(Event).where(Event.public_token == token)).first()
     if event is None:
         raise HTTPException(*PUBLIC_EVENT_NOT_FOUND)
-    if not event.is_rsvp_open:
+    if not event_accepts_rsvps(event):
         raise HTTPException(*RSVP_CLOSED)
     extra_guests = _validate_rsvp_fields(body)
     name = body.name.strip()

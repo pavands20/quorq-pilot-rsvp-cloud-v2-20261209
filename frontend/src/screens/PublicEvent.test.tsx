@@ -133,6 +133,29 @@ describe("PublicEvent screen", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
+  it("[AC-033] shows RSVPs as closed and accepts no answer once the event's start time has passed", async () => {
+    mockGet.mockResolvedValue({
+      data: {
+        title: "Winter season launch",
+        description: null,
+        location: "Brunswick Boathouse, Bristol",
+        date: "2025-01-17",
+        time: "18:30",
+        timezone: "Europe/London",
+        isOpen: false,
+      },
+      error: undefined,
+      response: { status: 200 },
+    });
+    renderScreen();
+
+    expect(await screen.findByText("RSVPs are closed")).toBeInTheDocument();
+    expect(screen.getByText("Closed")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /submit|rsvp|answer/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
   it("[AC-022] renders the RSVPs status badge without any horizontal-scrolling table of attendees", async () => {
     mockGet.mockResolvedValue({
       data: {
