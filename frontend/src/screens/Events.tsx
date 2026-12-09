@@ -92,7 +92,7 @@ export default function Screen() {
       setLoadState("stale");
       return;
     }
-    setEvents((data ?? []).map(toRow));
+    setEvents((Array.isArray(data) ? data : []).map(toRow));
     setLoadState("ready");
     setSynced("just now");
   }

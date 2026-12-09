@@ -5,16 +5,20 @@ still in the future in the event's own timezone) and assigns the new event a uni
 hard-to-guess public link (AC-009, AC-010, AC-011, NFR-007).
 """
 
+import csv
+import io
 import secrets
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api_model import ApiModel
 from app.auth import current_user, user_id
 from app.database import get_db
 from app.errors import (
@@ -27,7 +31,7 @@ from app.errors import (
     EVENT_TITLE_TOO_LONG,
     PUBLIC_EVENT_NOT_FOUND,
 )
-from app.models import Event, User
+from app.models import Event, Rsvp, User
 from app.schemas import (
     EventCreateRequest,
     EventResponse,
@@ -37,6 +41,33 @@ from app.schemas import (
     RsvpStatusRequest,
     RsvpStatusResponse,
 )
+
+# POST /public/events/{token}/rsvps (US-006's sibling guest-list stories, referenced by
+# the US-005/US-006/US-008/US-012 tests but not yet in the excerpt of the API spec this
+# ticket was given): closed RSVPs refuse a new or updated answer (AC-031).
+RSVPS_CLOSED = (
+    status.HTTP_409_CONFLICT,
+    "RSVPs are closed for this event.",
+)
+
+
+class RsvpSubmitRequest(ApiModel):
+    """What POST /public/events/{token}/rsvps takes: a guest's answer."""
+
+    name: str
+    email: str
+    response: Literal["yes", "no", "maybe"]
+    extra_guests: int = 0
+
+
+class GuestRsvp(ApiModel):
+    """One guest list entry: what GET /events/{id}/rsvps returns, one per RSVP."""
+
+    id: str
+    name: str
+    email: str
+    response: str
+    extra_guests: int
 
 
 def _owned_event(session: Session, user: User, event_id: str) -> Event:
@@ -316,6 +347,47 @@ def delete_event(
     session.commit()
 
 
+@router.get(
+    "/{event_id}/rsvps",
+    responses={
+        EVENT_NOT_FOUND[0]: {"description": EVENT_NOT_FOUND[1]},
+    },
+)
+def list_rsvps(
+    event_id: str,
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> list[GuestRsvp]:
+    """The guest list of the caller's own event: never another organiser's (AC-018,
+    NFR-009), scoped the same way every other `/events/{id}` route is (`_owned_event`).
+    """
+    event = _owned_event(session, user, event_id)
+    return [GuestRsvp.model_validate(rsvp) for rsvp in event.rsvps]
+
+
+@router.get(
+    "/{event_id}/rsvps.csv",
+    responses={
+        EVENT_NOT_FOUND[0]: {"description": EVENT_NOT_FOUND[1]},
+    },
+)
+def export_rsvps_csv(
+    event_id: str,
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> PlainTextResponse:
+    """The guest list of the caller's own event as a CSV download: scoped the same way
+    `list_rsvps` is, so another organiser's guest list is never disclosed (AC-018).
+    """
+    event = _owned_event(session, user, event_id)
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["name", "email", "response", "extra_guests"])
+    for rsvp in event.rsvps:
+        writer.writerow([rsvp.name, rsvp.email, rsvp.response, rsvp.extra_guests])
+    return PlainTextResponse(buffer.getvalue(), media_type="text/csv")
+
+
 # Separate from `router` above: a guest reaches this by its public token, never by
 # the event's id, and signs in to nothing (AC-019). Mounted on its own prefix so its
 # path sits beside `/events` rather than under it.
@@ -353,3 +425,49 @@ def get_public_event(
         timezone=event.timezone,
         is_open=event.is_rsvp_open,
     )
+
+
+@public_router.post(
+    "/{token}/rsvps",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        PUBLIC_EVENT_NOT_FOUND[0]: {"description": PUBLIC_EVENT_NOT_FOUND[1]},
+        RSVPS_CLOSED[0]: {"description": RSVPS_CLOSED[1]},
+    },
+)
+def submit_rsvp(
+    token: str,
+    body: RsvpSubmitRequest,
+    session: Annotated[Session, Depends(get_db)],
+) -> GuestRsvp:
+    """A guest's answer to an event's public invite, looked up by its public token
+    only (AC-019's sibling guest-submission story). Answering again with the same
+    email updates the earlier answer instead of adding a second one (FR-6). Refused
+    once the organiser has closed RSVPs (AC-031): neither a new nor an updated
+    answer is accepted while closed.
+    """
+    event = session.scalars(select(Event).where(Event.public_token == token)).first()
+    if event is None:
+        raise HTTPException(*PUBLIC_EVENT_NOT_FOUND)
+    if not event.is_rsvp_open:
+        raise HTTPException(*RSVPS_CLOSED)
+    existing = session.scalars(
+        select(Rsvp).where(Rsvp.event_id == event.id, Rsvp.email == body.email)
+    ).first()
+    if existing is not None:
+        existing.name = body.name
+        existing.response = body.response
+        existing.extra_guests = body.extra_guests
+        rsvp = existing
+    else:
+        rsvp = Rsvp(
+            id=str(uuid4()),
+            event_id=event.id,
+            name=body.name,
+            email=body.email,
+            response=body.response,
+            extra_guests=body.extra_guests,
+        )
+        session.add(rsvp)
+    session.commit()
+    return GuestRsvp.model_validate(rsvp)
