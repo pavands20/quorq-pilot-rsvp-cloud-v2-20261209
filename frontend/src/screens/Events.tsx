@@ -149,6 +149,8 @@ export default function Screen() {
   // param keeps this a plain link rather than a new navigation convention.
   const editEvent = (row) =>
     routerNavigate(`${toPath("event-form")}?id=${encodeURIComponent(row.id)}`);
+  const openEvent = (row) =>
+    routerNavigate(`${toPath("event-detail")}?id=${encodeURIComponent(row.id)}`);
   const ink = brand.primaryColor;
   const grey = brand.neutralColor;
   const accent = brand.accentColor;
@@ -158,6 +160,8 @@ export default function Screen() {
   const [tab, setTab] = React.useState("upcoming");
   const [query, setQuery] = React.useState("");
   const [confirmId, setConfirmId] = React.useState(null);
+  const [deletingId, setDeletingId] = React.useState(null);
+  const [deleteError, setDeleteError] = React.useState(null);
   const [notice, setNotice] = React.useState(null);
   const [loadState, setLoadState] = React.useState("ready"); // ready | loading | stale
   const [synced, setSynced] = React.useState("4 min ago");
@@ -215,9 +219,27 @@ export default function Screen() {
   const maybes = upcoming.reduce((n, r) => n + r.maybe, 0);
   const next = upcoming[0];
 
-  function remove(row) {
-    setEvents((list) => list.filter((e) => e.id !== row.id));
+  // Deletes through the generated client (AC-015); an event owned by another
+  // organiser is refused by the API (AC-016), so the list keeps it and shows why.
+  async function remove(row) {
+    setDeletingId(row.id);
+    setDeleteError(null);
+    const { error } = await api.DELETE("/events/{event_id}", {
+      params: { path: { event_id: row.id } },
+    });
+    setDeletingId(null);
     setConfirmId(null);
+    if (error) {
+      setDeleteError({
+        title: row.title,
+        message:
+          typeof error === "object" && typeof error.detail === "string"
+            ? error.detail
+            : "This event could not be deleted.",
+      });
+      return;
+    }
+    setEvents((list) => list.filter((e) => e.id !== row.id));
     setNotice({ title: row.title, rsvps: row.yes + row.no + row.maybe });
   }
 
@@ -351,6 +373,34 @@ export default function Screen() {
             <button
               type="button"
               onClick={() => setNotice(null)}
+              aria-label="Dismiss this message"
+              className="shrink-0 p-1"
+              style={{ color: grey }}
+            >
+              <Icons.X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {/* Deletion refused */}
+        {deleteError && (
+          <div
+            role="alert"
+            className="obs-in mt-6 flex items-start gap-3 border-2 border-l-[6px] px-4 py-3"
+            style={{ borderColor: hair, borderLeftColor: accent, borderRadius: brand.radius }}
+          >
+            <Icons.AlertCircle
+              className="mt-0.5 h-5 w-5 shrink-0"
+              aria-hidden="true"
+              style={{ color: accent }}
+            />
+            <p className="flex-1 text-sm leading-relaxed">
+              <span className="font-semibold">{deleteError.title}</span> was not deleted:{" "}
+              {deleteError.message}
+            </p>
+            <button
+              type="button"
+              onClick={() => setDeleteError(null)}
               aria-label="Dismiss this message"
               className="shrink-0 p-1"
               style={{ color: grey }}
@@ -598,7 +648,7 @@ export default function Screen() {
                         <TD className="px-3 py-3">
                           <button
                             type="button"
-                            onClick={() => navigate("event-detail")}
+                            onClick={() => openEvent(row)}
                             className="text-left text-[15px] font-semibold leading-snug underline-offset-4 hover:underline"
                             style={{ color: ink }}
                           >
@@ -659,7 +709,7 @@ export default function Screen() {
                               type="button"
                               className={`${btnBase} bg-white`}
                               style={{ borderColor: ink, color: ink, borderRadius: brand.radius }}
-                              onClick={() => navigate("event-detail")}
+                              onClick={() => openEvent(row)}
                             >
                               Open
                               <Icons.ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -724,16 +774,18 @@ export default function Screen() {
                                 </Button>
                                 <Button
                                   type="button"
+                                  disabled={deletingId === row.id}
                                   className={`${btnBase} font-semibold hover:opacity-90`}
                                   style={{
                                     backgroundColor: accent,
                                     borderColor: accent,
                                     color: "#ffffff",
                                     borderRadius: brand.radius,
+                                    opacity: deletingId === row.id ? 0.6 : 1,
                                   }}
                                   onClick={() => remove(row)}
                                 >
-                                  Delete event and RSVPs
+                                  {deletingId === row.id ? "Deleting…" : "Delete event and RSVPs"}
                                 </Button>
                               </div>
                             </div>

@@ -20,8 +20,10 @@ from app.errors import (
     EVENT_START_IN_PAST,
     EVENT_TITLE_TOO_LONG,
 )
+from app.models import Event, Rsvp
 from app.routers.events import (
     create_event,
+    delete_event,
     event_starts_in_the_future,
     get_event,
     update_event,
@@ -235,6 +237,65 @@ def test_ac013_editing_another_organisers_event_is_refused(db_session: Session) 
 
     with pytest.raises(HTTPException) as excinfo:
         update_event(created.id, EventUpdateRequest(title="Hacked Title"), stranger, db_session)
+
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+    unchanged = get_event(created.id, owner, db_session)
+    assert unchanged.title == "Annual Charity Gala"
+
+
+def test_ac015_deleting_an_event_removes_it_and_its_public_link(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+    public_token = created.public_token
+
+    delete_event(created.id, owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        get_event(created.id, owner, db_session)
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+    assert db_session.query(Rsvp).filter_by(event_id=created.id).first() is None
+    assert db_session.query(Event).filter_by(public_token=public_token).first() is None
+
+
+def test_ac015_deleting_an_event_cascades_to_its_rsvps(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+    db_session.add(
+        Rsvp(
+            id=str(uuid4()),
+            event_id=created.id,
+            name="Maria",
+            email="maria@example.com",
+            response="yes",
+            extra_guests=0,
+        )
+    )
+    db_session.commit()
+
+    delete_event(created.id, owner, db_session)
+    db_session.commit()
+
+    assert db_session.query(Rsvp).filter_by(event_id=created.id).count() == 0
+
+
+def test_ac015_deleting_an_already_deleted_event_is_not_found(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    delete_event(created.id, owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        delete_event(created.id, owner, db_session)
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+
+
+def test_ac016_deleting_another_organisers_event_is_refused(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    stranger = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        delete_event(created.id, stranger, db_session)
 
     assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
     unchanged = get_event(created.id, owner, db_session)
