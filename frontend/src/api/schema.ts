@@ -183,6 +183,11 @@ export interface paths {
          *     (`_owned_event`), with name and email exposed only here. Filtering by response
          *     (AC-035) narrows the guests shown but never the headcount, which always counts
          *     every Yes answer plus its extra guests (AC-034).
+         *
+         *     `response` is read as a plain string, not the Literal the stored value is (so an
+         *     unrecognised value is refused with a clear 400, AC-035/TC-109, rather than
+         *     FastAPI's generic 422), and matched case-insensitively since guests' responses
+         *     are stored lowercase but the filter is written Yes/No/Maybe.
          */
         get: operations["list_rsvps_events__event_id__rsvps_get"];
         put?: never;
@@ -1062,7 +1067,7 @@ export interface operations {
     list_rsvps_events__event_id__rsvps_get: {
         parameters: {
             query?: {
-                response?: ("yes" | "no" | "maybe") | null;
+                response?: string | null;
             };
             header?: never;
             path: {

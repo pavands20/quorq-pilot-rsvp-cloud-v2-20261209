@@ -375,16 +375,32 @@ def list_rsvps(
     event_id: str,
     user: Annotated[User, Depends(current_user)],
     session: Annotated[Session, Depends(get_db)],
-    response: Literal["yes", "no", "maybe"] | None = None,
+    response: str | None = None,
 ) -> GuestListResponse:
     """The guest list of the caller's own event: never another organiser's (AC-036,
     NFR-008, NFR-009), scoped the same way every other `/events/{id}` route is
     (`_owned_event`), with name and email exposed only here. Filtering by response
     (AC-035) narrows the guests shown but never the headcount, which always counts
     every Yes answer plus its extra guests (AC-034).
+
+    `response` is read as a plain string, not the Literal the stored value is (so an
+    unrecognised value is refused with a clear 400, AC-035/TC-109, rather than
+    FastAPI's generic 422), and matched case-insensitively since guests' responses
+    are stored lowercase but the filter is written Yes/No/Maybe.
     """
-    _owned_event(session, user, event_id)
-    raise NotImplementedError
+    event = _owned_event(session, user, event_id)
+    normalized = response.lower() if response is not None else None
+    if normalized is not None and normalized not in ("yes", "no", "maybe"):
+        raise HTTPException(*GUEST_LIST_RESPONSE_FILTER_INVALID)
+    guests = sorted(
+        (rsvp for rsvp in event.rsvps if normalized is None or rsvp.response == normalized),
+        key=lambda rsvp: rsvp.answered_at,
+    )
+    headcount = sum(rsvp.extra_guests + 1 for rsvp in event.rsvps if rsvp.response == "yes")
+    return GuestListResponse(
+        guests=[GuestRsvp.model_validate(rsvp) for rsvp in guests],
+        headcount=headcount,
+    )
 
 
 @router.get(

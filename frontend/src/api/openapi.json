@@ -494,7 +494,7 @@
           "Events"
         ],
         "summary": "List Rsvps",
-        "description": "The guest list of the caller's own event: never another organiser's (AC-036,\nNFR-008, NFR-009), scoped the same way every other `/events/{id}` route is\n(`_owned_event`), with name and email exposed only here. Filtering by response\n(AC-035) narrows the guests shown but never the headcount, which always counts\nevery Yes answer plus its extra guests (AC-034).",
+        "description": "The guest list of the caller's own event: never another organiser's (AC-036,\nNFR-008, NFR-009), scoped the same way every other `/events/{id}` route is\n(`_owned_event`), with name and email exposed only here. Filtering by response\n(AC-035) narrows the guests shown but never the headcount, which always counts\nevery Yes answer plus its extra guests (AC-034).\n\n`response` is read as a plain string, not the Literal the stored value is (so an\nunrecognised value is refused with a clear 400, AC-035/TC-109, rather than\nFastAPI's generic 422), and matched case-insensitively since guests' responses\nare stored lowercase but the filter is written Yes/No/Maybe.",
         "operationId": "list_rsvps_events__event_id__rsvps_get",
         "security": [
           {
@@ -518,11 +518,6 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "yes",
-                    "no",
-                    "maybe"
-                  ],
                   "type": "string"
                 },
                 {

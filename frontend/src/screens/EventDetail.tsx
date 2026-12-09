@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import React from "react";
 import { useSearchParams } from "react-router-dom";
+import { DateTime } from "luxon";
 
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
@@ -25,73 +26,6 @@ const EVENT = {
   link: "rsvps.app/e/qhx-mvtd-rbke",
 };
 
-const GUESTS = [
-  {
-    id: "r1",
-    name: "Nadia Rahimi",
-    email: "nadia.rahimi@fastmail.com",
-    response: "Yes",
-    extra_guests: 2,
-    answered: "8 Dec 2026, 19:42",
-  },
-  {
-    id: "r2",
-    name: "Tom Whitfield",
-    email: "t.whitfield@outlook.com",
-    response: "Yes",
-    extra_guests: 0,
-    answered: "8 Dec 2026, 09:15",
-  },
-  {
-    id: "r3",
-    name: "Priya Sandhu",
-    email: "priya.sandhu@gmail.com",
-    response: "Maybe",
-    extra_guests: 0,
-    answered: "7 Dec 2026, 21:03",
-  },
-  {
-    id: "r4",
-    name: "Callum Doherty",
-    email: "callum.doherty@proton.me",
-    response: "No",
-    extra_guests: 0,
-    answered: "7 Dec 2026, 18:30",
-  },
-  {
-    id: "r5",
-    name: "Esther Bergmann",
-    email: "e.bergmann@kabelmail.de",
-    response: "Yes",
-    extra_guests: 1,
-    answered: "6 Dec 2026, 12:48",
-  },
-  {
-    id: "r6",
-    name: "Lewis Okonkwo",
-    email: "lewis.okonkwo@gmail.com",
-    response: "Yes",
-    extra_guests: 3,
-    answered: "5 Dec 2026, 20:11",
-  },
-  {
-    id: "r7",
-    name: "Marta Jelen",
-    email: "marta.jelen@zoho.com",
-    response: "Maybe",
-    extra_guests: 0,
-    answered: "5 Dec 2026, 08:27",
-  },
-  {
-    id: "r8",
-    name: "Daniel Achterberg",
-    email: "d.achterberg@me.com",
-    response: "No",
-    extra_guests: 0,
-    answered: "4 Dec 2026, 16:52",
-  },
-];
-
 const COLUMNS = [
   { key: "name", label: "Name" },
   { key: "email", label: "Email" },
@@ -102,16 +36,13 @@ const COLUMNS = [
 
 const FILTERS = [
   { key: "all", label: "All" },
-  { key: "Yes", label: "Yes" },
-  { key: "Maybe", label: "Maybe" },
-  { key: "No", label: "No" },
+  { key: "yes", label: "Yes" },
+  { key: "maybe", label: "Maybe" },
+  { key: "no", label: "No" },
 ];
 
 const PREVIEWS = [
-  { key: "ready", label: "Guest list loaded" },
-  { key: "loading", label: "Loading" },
-  { key: "empty", label: "No answers yet" },
-  { key: "error", label: "Load failed" },
+  { key: "ready", label: "This event" },
   { key: "denied", label: "Another organiser's event" },
 ];
 
@@ -122,6 +53,15 @@ const CSS = `
 .obs-panel { animation: obsPanel 140ms ease-out both; }
 @media (prefers-reduced-motion: reduce) { .obs-in, .obs-panel { animation: none !important; } }
 `;
+
+function responseLabel(response) {
+  return response.charAt(0).toUpperCase() + response.slice(1);
+}
+
+function formatAnsweredAt(iso) {
+  const dt = DateTime.fromISO(iso);
+  return dt.isValid ? dt.toFormat("d MMM yyyy, HH:mm") : iso;
+}
 
 export default function Screen() {
   const navigate = useNavigate();
@@ -139,6 +79,37 @@ export default function Screen() {
   const [rsvpBusy, setRsvpBusy] = React.useState(false);
   const [rsvpError, setRsvpError] = React.useState("");
   const cancelRef = React.useRef(null);
+
+  // Guest list state (AC-034, AC-035): loaded through the generated client, scoped to
+  // this organiser's own event by the API. The response filter reloads it from the
+  // server rather than hiding rows client-side, so a changed filter is always a fresh call.
+  const [guestState, setGuestState] = React.useState("loading"); // loading | ready | error
+  const [guests, setGuests] = React.useState([]);
+  const [headcount, setHeadcount] = React.useState(0);
+
+  const loadGuests = React.useCallback(
+    async (value) => {
+      setGuestState("loading");
+      const { data, error } = await api.GET("/events/{event_id}/rsvps", {
+        params: {
+          path: { event_id: eventId },
+          query: value === "all" ? {} : { response: value },
+        },
+      });
+      if (error) {
+        setGuestState("error");
+        return;
+      }
+      setGuests(data.guests);
+      setHeadcount(data.headcount);
+      setGuestState("ready");
+    },
+    [eventId],
+  );
+
+  React.useEffect(() => {
+    loadGuests(filter);
+  }, [filter, loadGuests]);
 
   // Closes or reopens RSVPs through the generated client (AC-031, AC-032); reopening
   // after the event's start time is refused by the API and shown instead of flipping.
@@ -190,12 +161,6 @@ export default function Screen() {
   }
 
   React.useEffect(() => {
-    if (mode !== "loading") return;
-    const t = setTimeout(() => setMode("ready"), 700);
-    return () => clearTimeout(t);
-  }, [mode]);
-
-  React.useEffect(() => {
     if (!confirming) return;
     const onKey = (e) => {
       if (e.key === "Escape") setConfirming(false);
@@ -205,27 +170,17 @@ export default function Screen() {
     return () => window.removeEventListener("keydown", onKey);
   }, [confirming]);
 
-  const data = mode === "empty" || mode === "loading" || mode === "error" ? [] : GUESTS;
-  const counts = {
-    all: data.length,
-    Yes: data.filter((g) => g.response === "Yes").length,
-    Maybe: data.filter((g) => g.response === "Maybe").length,
-    No: data.filter((g) => g.response === "No").length,
-  };
-  const headcount = data
-    .filter((g) => g.response === "Yes")
-    .reduce((n, g) => n + 1 + g.extra_guests, 0);
+  const known = guestState === "ready";
   const left = Math.max(0, EVENT.capacity - headcount);
   const full = headcount >= EVENT.capacity;
-  const known = mode === "ready" || mode === "empty";
 
-  const rows = (filter === "all" ? data : data.filter((g) => g.response === filter)).map((g) => ({
+  const rows = guests.map((g) => ({
     id: g.id,
     name: g.name,
     email: g.email,
-    response: g.response,
-    extras: g.response === "Yes" ? String(g.extra_guests) : "0",
-    answered: g.answered,
+    response: responseLabel(g.response),
+    extras: g.response === "yes" ? String(g.extraGuests) : "0",
+    answered: formatAnsweredAt(g.answeredAt),
   }));
 
   const label = "text-[11px] font-bold uppercase tracking-[0.14em]";
@@ -500,14 +455,14 @@ export default function Screen() {
                     Guest list
                   </h2>
                   <p className="mt-1 text-sm" style={sub}>
-                    {known ? counts.all + " answers, newest first" : "Answers for this event only"}
+                    {known ? rows.length + " answers, newest first" : "Answers for this event only"}
                   </p>
                 </div>
                 <Button
-                  disabled={!known || counts.all === 0}
+                  disabled={!known || rows.length === 0}
                   onClick={() =>
                     setNotice(
-                      "Downloaded winter-supper-guests.csv with " + counts.all + " answers.",
+                      "Downloaded winter-supper-guests.csv with " + rows.length + " answers.",
                     )
                   }
                 >
@@ -540,8 +495,7 @@ export default function Screen() {
                         color: on ? brand.backgroundColor : brand.primaryColor,
                       }}
                     >
-                      {f.label}{" "}
-                      <span className="ml-1 opacity-70">{known ? counts[f.key] : "--"}</span>
+                      {f.label}
                     </button>
                   );
                 })}
@@ -552,18 +506,20 @@ export default function Screen() {
                 rows={rows}
                 searchKeys={["name", "email"]}
                 pageSize={8}
-                state={mode === "ready" ? (rows.length === 0 ? "empty" : "ready") : mode}
+                state={
+                  guestState === "ready" ? (rows.length === 0 ? "empty" : "ready") : guestState
+                }
                 emptyText={
-                  counts.all === 0
+                  filter === "all"
                     ? "No answers yet. Copy the public link above and send it to your guests."
-                    : "No " + filter.toLowerCase() + " answers. Try another response filter."
+                    : "No " + filter + " answers. Try another response filter."
                 }
               />
-              {mode === "error" ? (
+              {guestState === "error" ? (
                 <p className="flex items-center gap-2 text-sm">
                   <AlertCircle size={14} aria-hidden="true" style={{ color: brand.accentColor }} />
                   The guest list did not load. Your event and its answers are safe.
-                  <Button size="sm" variant="secondary" onClick={() => setMode("loading")}>
+                  <Button size="sm" variant="secondary" onClick={() => loadGuests(filter)}>
                     Try again
                   </Button>
                 </p>
@@ -624,8 +580,8 @@ export default function Screen() {
               Delete {EVENT.title}?
             </h2>
             <p className="mt-3 text-[15px] leading-6">
-              This removes the event, its public link and all {GUESTS.length} answers with the
-              guests' names and emails. It cannot be undone.
+              This removes the event, its public link and all of its answers, including guests'
+              names and emails. It cannot be undone.
             </p>
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <Button ref={cancelRef} variant="secondary" onClick={() => setConfirming(false)}>
