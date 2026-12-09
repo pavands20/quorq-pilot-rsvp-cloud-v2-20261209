@@ -7,6 +7,7 @@ hard-to-guess public link (AC-009, AC-010, AC-011, NFR-007).
 
 import csv
 import io
+import re
 import secrets
 from datetime import UTC, datetime
 from typing import Annotated, Literal
@@ -30,6 +31,11 @@ from app.errors import (
     EVENT_START_IN_PAST,
     EVENT_TITLE_TOO_LONG,
     PUBLIC_EVENT_NOT_FOUND,
+    RSVP_CLOSED,
+    RSVP_EVENT_FULL,
+    RSVP_EXTRA_GUESTS_INVALID,
+    RSVP_INVALID_EMAIL,
+    RSVP_NAME_REQUIRED,
 )
 from app.models import Event, Rsvp, User
 from app.schemas import (
@@ -38,6 +44,8 @@ from app.schemas import (
     EventSummary,
     EventUpdateRequest,
     PublicEventResponse,
+    RsvpRequest,
+    RsvpResponse,
     RsvpStatusRequest,
     RsvpStatusResponse,
 )
@@ -87,6 +95,11 @@ DESCRIPTION_MAX_LENGTH = 2000
 LOCATION_MAX_LENGTH = 200
 CAPACITY_MIN = 1
 CAPACITY_MAX = 1000
+# Same shape as auth's own check (AC-025): a plausible "local@domain.tld" address,
+# no whitespace. Rejecting a real address nobody uses beats accepting "not-an-email".
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+RSVP_EXTRA_GUESTS_MIN = 0
+RSVP_EXTRA_GUESTS_MAX = 5
 # Long enough to be unguessable (NFR-007): a public link is the only thing
 # protecting the event page, so it must not be derivable from the event's id,
 # title or creation order.
@@ -471,3 +484,84 @@ def submit_rsvp(
         session.add(rsvp)
     session.commit()
     return GuestRsvp.model_validate(rsvp)
+
+
+def _validate_rsvp_fields(body: RsvpRequest) -> int:
+    """Raises the field-specific error (AC-025, AC-024) the submitted fields fail,
+    if any, and returns the extra guests count as actually recorded: 0 unless the
+    response is Yes (AC-024), whatever value was submitted for No or Maybe.
+    """
+    if not body.name.strip():
+        raise HTTPException(*RSVP_NAME_REQUIRED)
+    if not _EMAIL_RE.match(body.email):
+        raise HTTPException(*RSVP_INVALID_EMAIL)
+    if body.response != "yes":
+        return 0
+    if not (RSVP_EXTRA_GUESTS_MIN <= body.extra_guests <= RSVP_EXTRA_GUESTS_MAX):
+        raise HTTPException(*RSVP_EXTRA_GUESTS_INVALID)
+    return body.extra_guests
+
+
+@public_router.post(
+    "/{token}/rsvp",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        PUBLIC_EVENT_NOT_FOUND[0]: {"description": PUBLIC_EVENT_NOT_FOUND[1]},
+        RSVP_NAME_REQUIRED[0]: {"description": RSVP_NAME_REQUIRED[1]},
+        RSVP_INVALID_EMAIL[0]: {"description": RSVP_INVALID_EMAIL[1]},
+        RSVP_EXTRA_GUESTS_INVALID[0]: {"description": RSVP_EXTRA_GUESTS_INVALID[1]},
+        RSVP_CLOSED[0]: {"description": RSVP_CLOSED[1]},
+        RSVP_EVENT_FULL[0]: {"description": RSVP_EVENT_FULL[1]},
+    },
+)
+def submit_guest_rsvp(
+    token: str,
+    body: RsvpRequest,
+    session: Annotated[Session, Depends(get_db)],
+) -> RsvpResponse:
+    """Submit or update a guest's RSVP by email (US-009, AC-023, AC-024, AC-025).
+
+    Looked up by the event's public token only, never its id (same as every other
+    public route). Answering again with the same email updates the earlier answer
+    instead of adding a second one, stamping a fresh answer time either way
+    (AC-023). Refused once the event is closed to RSVPs (AC-031/AC-033's
+    `is_rsvp_open` flag): neither a new nor an updated answer is accepted while
+    closed.
+    """
+    event = session.scalars(select(Event).where(Event.public_token == token)).first()
+    if event is None:
+        raise HTTPException(*PUBLIC_EVENT_NOT_FOUND)
+    if not event.is_rsvp_open:
+        raise HTTPException(*RSVP_CLOSED)
+    extra_guests = _validate_rsvp_fields(body)
+    name = body.name.strip()
+    answered_at = datetime.now(UTC)
+    existing = session.scalars(
+        select(Rsvp).where(Rsvp.event_id == event.id, Rsvp.email == body.email)
+    ).first()
+    if existing is not None:
+        existing.name = name
+        existing.response = body.response
+        existing.extra_guests = extra_guests
+        existing.answered_at = answered_at
+        rsvp = existing
+    else:
+        rsvp = Rsvp(
+            id=str(uuid4()),
+            event_id=event.id,
+            name=name,
+            email=body.email,
+            response=body.response,
+            extra_guests=extra_guests,
+            answered_at=answered_at,
+        )
+        session.add(rsvp)
+    session.commit()
+    return RsvpResponse(
+        id=rsvp.id,
+        name=rsvp.name,
+        email=rsvp.email,
+        response=rsvp.response,
+        extra_guests=rsvp.extra_guests,
+        answered_at=rsvp.answered_at,
+    )

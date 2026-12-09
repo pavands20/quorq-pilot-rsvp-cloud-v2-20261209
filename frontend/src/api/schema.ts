@@ -169,6 +169,48 @@ export interface paths {
         patch: operations["set_rsvp_status_events__event_id__rsvp_status_patch"];
         trace?: never;
     };
+    "/events/{event_id}/rsvps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Rsvps
+         * @description The guest list of the caller's own event: never another organiser's (AC-018,
+         *     NFR-009), scoped the same way every other `/events/{id}` route is (`_owned_event`).
+         */
+        get: operations["list_rsvps_events__event_id__rsvps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{event_id}/rsvps.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Rsvps Csv
+         * @description The guest list of the caller's own event as a CSV download: scoped the same way
+         *     `list_rsvps` is, so another organiser's guest list is never disclosed (AC-018).
+         */
+        get: operations["export_rsvps_csv_events__event_id__rsvps_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/events/{token}": {
         parameters: {
             query?: never;
@@ -190,6 +232,57 @@ export interface paths {
         get: operations["get_public_event_public_events__token__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/events/{token}/rsvps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Rsvp
+         * @description A guest's answer to an event's public invite, looked up by its public token
+         *     only (AC-019's sibling guest-submission story). Answering again with the same
+         *     email updates the earlier answer instead of adding a second one (FR-6). Refused
+         *     once the organiser has closed RSVPs (AC-031): neither a new nor an updated
+         *     answer is accepted while closed.
+         */
+        post: operations["submit_rsvp_public_events__token__rsvps_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/events/{token}/rsvp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Guest Rsvp
+         * @description Submit or update a guest's RSVP by email (US-009, AC-023, AC-024, AC-025).
+         *
+         *     Looked up by the event's public token only, never its id (same as every other
+         *     public route). Answering again with the same email updates the earlier answer
+         *     instead of adding a second one, stamping a fresh answer time either way
+         *     (AC-023). Refused once the event is closed to RSVPs (AC-031/AC-033's
+         *     `is_rsvp_open` flag): neither a new nor an updated answer is accepted while
+         *     closed.
+         */
+        post: operations["submit_guest_rsvp_public_events__token__rsvp_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -325,6 +418,22 @@ export interface components {
             /** Capacity */
             capacity?: number | null;
         };
+        /**
+         * GuestRsvp
+         * @description One guest list entry: what GET /events/{id}/rsvps returns, one per RSVP.
+         */
+        GuestRsvp: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Email */
+            email: string;
+            /** Response */
+            response: string;
+            /** Extraguests */
+            extraGuests: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -365,6 +474,59 @@ export interface components {
             isOpen: boolean;
         };
         /**
+         * RsvpRequest
+         * @description What POST /public/events/{token}/rsvp takes: a guest's name, email and answer
+         *     (AC-023), with an extra-guests count that only matters for a Yes answer (AC-024).
+         *
+         *     Name and response are required here (missing either is refused by this model
+         *     itself, with FastAPI's own clear, field-naming message, NFR-003). The email
+         *     format, the 0-5 extra-guests range and the "forced to 0 unless Yes" rule are
+         *     checked by the route's logic instead, so their refusals can share one message
+         *     shape with the rest of the API (the same convention as EventCreateRequest).
+         */
+        RsvpRequest: {
+            /** Name */
+            name: string;
+            /** Email */
+            email: string;
+            /**
+             * Response
+             * @enum {string}
+             */
+            response: "yes" | "no" | "maybe";
+            /**
+             * Extraguests
+             * @default 0
+             */
+            extraGuests: number;
+        };
+        /**
+         * RsvpResponse
+         * @description What POST /public/events/{token}/rsvp returns: the stored RSVP, its extra
+         *     guests as actually recorded (0 unless the response is Yes, AC-024), and the time
+         *     the answer was recorded (AC-023).
+         */
+        RsvpResponse: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Email */
+            email: string;
+            /**
+             * Response
+             * @enum {string}
+             */
+            response: "yes" | "no" | "maybe";
+            /** Extraguests */
+            extraGuests: number;
+            /**
+             * Answeredat
+             * Format: date-time
+             */
+            answeredAt: string;
+        };
+        /**
          * RsvpStatusRequest
          * @description What PATCH /events/{id}/rsvp-status takes: the RSVP state the organiser wants
          *     the event to be in (AC-031, AC-032).
@@ -387,6 +549,26 @@ export interface components {
             id: string;
             /** Isopen */
             isOpen: boolean;
+        };
+        /**
+         * RsvpSubmitRequest
+         * @description What POST /public/events/{token}/rsvps takes: a guest's answer.
+         */
+        RsvpSubmitRequest: {
+            /** Name */
+            name: string;
+            /** Email */
+            email: string;
+            /**
+             * Response
+             * @enum {string}
+             */
+            response: "yes" | "no" | "maybe";
+            /**
+             * Extraguests
+             * @default 0
+             */
+            extraGuests: number;
         };
         /**
          * SignInRequest
@@ -852,6 +1034,82 @@ export interface operations {
             };
         };
     };
+    list_rsvps_events__event_id__rsvps_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRsvp"][];
+                };
+            };
+            /** @description Event not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_rsvps_csv_events__event_id__rsvps_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Event not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_public_event_public_events__token__get: {
         parameters: {
             query?: never;
@@ -874,6 +1132,111 @@ export interface operations {
             };
             /** @description This event could not be found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_rsvp_public_events__token__rsvps_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RsvpSubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRsvp"];
+                };
+            };
+            /** @description This event could not be found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description RSVPs are closed for this event. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_guest_rsvp_public_events__token__rsvp_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RsvpRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RsvpResponse"];
+                };
+            };
+            /** @description The extra guests field is invalid: it must be a whole number between 0 and 5. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This event could not be found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This event is full. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

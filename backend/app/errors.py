@@ -89,3 +89,37 @@ PUBLIC_EVENT_NOT_FOUND = (
     status.HTTP_404_NOT_FOUND,
     "This event could not be found.",
 )
+
+# POST /public/events/{token}/rsvp (AC-025): the name is missing or blank.
+RSVP_NAME_REQUIRED = (
+    status.HTTP_400_BAD_REQUEST,
+    "The name field is invalid: it is required.",
+)
+
+# POST /public/events/{token}/rsvp (AC-025): the email is not a valid email address.
+RSVP_INVALID_EMAIL = (
+    status.HTTP_400_BAD_REQUEST,
+    "The email field is invalid: it is not a valid email address.",
+)
+
+# POST /public/events/{token}/rsvp (AC-024): the extra guests number, which only
+# applies to a Yes response, is not a whole number between 0 and 5.
+RSVP_EXTRA_GUESTS_INVALID = (
+    status.HTTP_400_BAD_REQUEST,
+    "The extra guests field is invalid: it must be a whole number between 0 and 5.",
+)
+
+# POST /public/events/{token}/rsvp: the event is closed to RSVPs, whether the
+# organiser closed it (AC-031) or it auto-closed, so neither a new nor an updated
+# answer is accepted.
+RSVP_CLOSED = (
+    status.HTTP_409_CONFLICT,
+    "RSVPs are closed for this event.",
+)
+
+# POST /public/events/{token}/rsvp (FR-7): the Yes answers plus their extra guests
+# have reached capacity; No and Maybe are still accepted.
+RSVP_EVENT_FULL = (
+    status.HTTP_409_CONFLICT,
+    "This event is full.",
+)

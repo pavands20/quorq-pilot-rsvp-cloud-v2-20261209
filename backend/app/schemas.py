@@ -5,6 +5,7 @@ generated route returns until it has been implemented. Every model is an ApiMode
 so its JSON uses camelCase names (app/api_model.py).
 """
 
+from datetime import datetime
 from typing import Literal
 
 from app.api_model import ApiModel
@@ -154,6 +155,37 @@ class RsvpStatusResponse(ApiModel):
 
     id: str
     is_open: bool
+
+
+class RsvpRequest(ApiModel):
+    """What POST /public/events/{token}/rsvp takes: a guest's name, email and answer
+    (AC-023), with an extra-guests count that only matters for a Yes answer (AC-024).
+
+    Name and response are required here (missing either is refused by this model
+    itself, with FastAPI's own clear, field-naming message, NFR-003). The email
+    format, the 0-5 extra-guests range and the "forced to 0 unless Yes" rule are
+    checked by the route's logic instead, so their refusals can share one message
+    shape with the rest of the API (the same convention as EventCreateRequest).
+    """
+
+    name: str
+    email: str
+    response: Literal["yes", "no", "maybe"]
+    extra_guests: int = 0
+
+
+class RsvpResponse(ApiModel):
+    """What POST /public/events/{token}/rsvp returns: the stored RSVP, its extra
+    guests as actually recorded (0 unless the response is Yes, AC-024), and the time
+    the answer was recorded (AC-023).
+    """
+
+    id: str
+    name: str
+    email: str
+    response: Literal["yes", "no", "maybe"]
+    extra_guests: int
+    answered_at: datetime
 
 
 class EventSummary(ApiModel):

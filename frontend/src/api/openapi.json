@@ -488,6 +488,110 @@
         }
       }
     },
+    "/events/{event_id}/rsvps": {
+      "get": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "List Rsvps",
+        "description": "The guest list of the caller's own event: never another organiser's (AC-018,\nNFR-009), scoped the same way every other `/events/{id}` route is (`_owned_event`).",
+        "operationId": "list_rsvps_events__event_id__rsvps_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GuestRsvp"
+                  },
+                  "title": "Response List Rsvps Events  Event Id  Rsvps Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/events/{event_id}/rsvps.csv": {
+      "get": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Export Rsvps Csv",
+        "description": "The guest list of the caller's own event as a CSV download: scoped the same way\n`list_rsvps` is, so another organiser's guest list is never disclosed (AC-018).",
+        "operationId": "export_rsvps_csv_events__event_id__rsvps_csv_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/public/events/{token}": {
       "get": {
         "tags": [
@@ -520,6 +624,127 @@
           },
           "404": {
             "description": "This event could not be found."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/public/events/{token}/rsvps": {
+      "post": {
+        "tags": [
+          "Public Events"
+        ],
+        "summary": "Submit Rsvp",
+        "description": "A guest's answer to an event's public invite, looked up by its public token\nonly (AC-019's sibling guest-submission story). Answering again with the same\nemail updates the earlier answer instead of adding a second one (FR-6). Refused\nonce the organiser has closed RSVPs (AC-031): neither a new nor an updated\nanswer is accepted while closed.",
+        "operationId": "submit_rsvp_public_events__token__rsvps_post",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RsvpSubmitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRsvp"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This event could not be found."
+          },
+          "409": {
+            "description": "RSVPs are closed for this event."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/public/events/{token}/rsvp": {
+      "post": {
+        "tags": [
+          "Public Events"
+        ],
+        "summary": "Submit Guest Rsvp",
+        "description": "Submit or update a guest's RSVP by email (US-009, AC-023, AC-024, AC-025).\n\nLooked up by the event's public token only, never its id (same as every other\npublic route). Answering again with the same email updates the earlier answer\ninstead of adding a second one, stamping a fresh answer time either way\n(AC-023). Refused once the event is closed to RSVPs (AC-031/AC-033's\n`is_rsvp_open` flag): neither a new nor an updated answer is accepted while\nclosed.",
+        "operationId": "submit_guest_rsvp_public_events__token__rsvp_post",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RsvpRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RsvpResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This event could not be found."
+          },
+          "400": {
+            "description": "The extra guests field is invalid: it must be a whole number between 0 and 5."
+          },
+          "409": {
+            "description": "This event is full."
           },
           "422": {
             "description": "Validation Error",
@@ -838,6 +1063,40 @@
         "title": "EventUpdateRequest",
         "description": "What PATCH /events/{id} takes: any subset of an event's fields to change\n(AC-012). Every field is optional here (unlike EventCreateRequest): only the\nfields the organiser actually sends are changed, everything else on the event\nstays as it was. The same validation rules as creation apply to any field sent."
       },
+      "GuestRsvp": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "response": {
+            "type": "string",
+            "title": "Response"
+          },
+          "extraGuests": {
+            "type": "integer",
+            "title": "Extraguests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "response",
+          "extraGuests"
+        ],
+        "title": "GuestRsvp",
+        "description": "One guest list entry: what GET /events/{id}/rsvps returns, one per RSVP."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -932,6 +1191,85 @@
         "title": "PublicEventResponse",
         "description": "What GET /public/events/{token} returns: everything a guest needs to read the\nevent and decide whether to RSVP, with the date and time shown in the event's own\ntimezone (AC-019) and nothing about who else has responded (AC-020)."
       },
+      "RsvpRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "response": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "maybe"
+            ],
+            "title": "Response"
+          },
+          "extraGuests": {
+            "type": "integer",
+            "title": "Extraguests",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "email",
+          "response"
+        ],
+        "title": "RsvpRequest",
+        "description": "What POST /public/events/{token}/rsvp takes: a guest's name, email and answer\n(AC-023), with an extra-guests count that only matters for a Yes answer (AC-024).\n\nName and response are required here (missing either is refused by this model\nitself, with FastAPI's own clear, field-naming message, NFR-003). The email\nformat, the 0-5 extra-guests range and the \"forced to 0 unless Yes\" rule are\nchecked by the route's logic instead, so their refusals can share one message\nshape with the rest of the API (the same convention as EventCreateRequest)."
+      },
+      "RsvpResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "response": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "maybe"
+            ],
+            "title": "Response"
+          },
+          "extraGuests": {
+            "type": "integer",
+            "title": "Extraguests"
+          },
+          "answeredAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Answeredat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "response",
+          "extraGuests",
+          "answeredAt"
+        ],
+        "title": "RsvpResponse",
+        "description": "What POST /public/events/{token}/rsvp returns: the stored RSVP, its extra\nguests as actually recorded (0 unless the response is Yes, AC-024), and the time\nthe answer was recorded (AC-023)."
+      },
       "RsvpStatusRequest": {
         "properties": {
           "status": {
@@ -968,6 +1306,40 @@
         ],
         "title": "RsvpStatusResponse",
         "description": "What PATCH /events/{id}/rsvp-status returns: the event and whether it now\naccepts RSVPs (AC-031, AC-032), the same flag the public page reads (AC-020's\nsibling `is_open` on PublicEventResponse)."
+      },
+      "RsvpSubmitRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "response": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "maybe"
+            ],
+            "title": "Response"
+          },
+          "extraGuests": {
+            "type": "integer",
+            "title": "Extraguests",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "email",
+          "response"
+        ],
+        "title": "RsvpSubmitRequest",
+        "description": "What POST /public/events/{token}/rsvps takes: a guest's answer."
       },
       "SignInRequest": {
         "properties": {
