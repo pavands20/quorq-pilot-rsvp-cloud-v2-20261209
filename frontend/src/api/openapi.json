@@ -199,7 +199,7 @@
           "Events"
         ],
         "summary": "List Events",
-        "description": "The signed-in organiser's own events (FR-4, AC-007): an empty list is a\nnormal, successful result, not an error.",
+        "description": "The signed-in organiser's own events, upcoming first then past, each with its\nYes/No/Maybe counts (AC-017): never another organiser's events (AC-018, NFR-009).\n\nUpcoming events are ordered soonest first; past events follow, most recently\nhappened first. An empty list is a normal, successful result, not an error.",
         "operationId": "list_events_events_get",
         "responses": {
           "200": {
@@ -208,7 +208,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/EventResponse"
+                    "$ref": "#/components/schemas/EventSummary"
                   },
                   "type": "array",
                   "title": "Response List Events Events Get"
@@ -594,6 +594,55 @@
         ],
         "title": "EventResponse",
         "description": "What POST /events returns: the stored event and its unique, hard-to-guess public\nlink (AC-009, NFR-007)."
+      },
+      "EventSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "time": {
+            "type": "string",
+            "title": "Time"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "yesCount": {
+            "type": "integer",
+            "title": "Yescount"
+          },
+          "noCount": {
+            "type": "integer",
+            "title": "Nocount"
+          },
+          "maybeCount": {
+            "type": "integer",
+            "title": "Maybecount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "date",
+          "time",
+          "timezone",
+          "yesCount",
+          "noCount",
+          "maybeCount"
+        ],
+        "title": "EventSummary",
+        "description": "One entry of GET /events: an owned event's date, title and its Yes/No/Maybe\nresponse counts (AC-017), listed upcoming first then past (AC-018 keeps this to\nonly the signed-in organiser's own events)."
       },
       "EventUpdateRequest": {
         "properties": {

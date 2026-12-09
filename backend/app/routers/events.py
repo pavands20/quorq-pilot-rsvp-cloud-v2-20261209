@@ -6,7 +6,7 @@ hard-to-guess public link (AC-009, AC-010, AC-011, NFR-007).
 """
 
 import secrets
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -26,7 +26,7 @@ from app.errors import (
     EVENT_TITLE_TOO_LONG,
 )
 from app.models import Event, User
-from app.schemas import EventCreateRequest, EventResponse, EventUpdateRequest
+from app.schemas import EventCreateRequest, EventResponse, EventSummary, EventUpdateRequest
 
 
 def _owned_event(session: Session, user: User, event_id: str) -> Event:
@@ -142,16 +142,56 @@ def create_event(
     return EventResponse.model_validate(event)
 
 
+def _event_starts_at(event: Event) -> datetime:
+    """The event's start, in its own timezone, falling back to the epoch for an
+    unparsable value (it should never sort before every real date, but it also must
+    never crash the listing): the same leniency `event_starts_in_the_future` applies.
+    """
+    try:
+        naive = datetime.strptime(f"{event.date} {event.time}", "%Y-%m-%d %H:%M")
+        return naive.replace(tzinfo=ZoneInfo(event.timezone))
+    except (ValueError, ZoneInfoNotFoundError):
+        return datetime.fromtimestamp(0, tz=UTC)
+
+
+def _event_summary(event: Event) -> EventSummary:
+    yes_count = sum(1 for rsvp in event.rsvps if rsvp.response == "yes")
+    no_count = sum(1 for rsvp in event.rsvps if rsvp.response == "no")
+    maybe_count = sum(1 for rsvp in event.rsvps if rsvp.response == "maybe")
+    return EventSummary(
+        id=event.id,
+        title=event.title,
+        date=event.date,
+        time=event.time,
+        timezone=event.timezone,
+        yes_count=yes_count,
+        no_count=no_count,
+        maybe_count=maybe_count,
+    )
+
+
 @router.get("")
 def list_events(
     user: Annotated[User, Depends(current_user)],
     session: Annotated[Session, Depends(get_db)],
-) -> list[EventResponse]:
-    """The signed-in organiser's own events (FR-4, AC-007): an empty list is a
-    normal, successful result, not an error.
+) -> list[EventSummary]:
+    """The signed-in organiser's own events, upcoming first then past, each with its
+    Yes/No/Maybe counts (AC-017): never another organiser's events (AC-018, NFR-009).
+
+    Upcoming events are ordered soonest first; past events follow, most recently
+    happened first. An empty list is a normal, successful result, not an error.
     """
     events = session.scalars(select(Event).where(Event.organiser_id == user_id(user))).all()
-    return [EventResponse.model_validate(event) for event in events]
+    now = datetime.now(UTC)
+    upcoming = sorted(
+        (event for event in events if _event_starts_at(event) > now), key=_event_starts_at
+    )
+    past = sorted(
+        (event for event in events if _event_starts_at(event) <= now),
+        key=_event_starts_at,
+        reverse=True,
+    )
+    return [_event_summary(event) for event in [*upcoming, *past]]
 
 
 @router.get(

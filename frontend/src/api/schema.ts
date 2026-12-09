@@ -98,8 +98,11 @@ export interface paths {
         };
         /**
          * List Events
-         * @description The signed-in organiser's own events (FR-4, AC-007): an empty list is a
-         *     normal, successful result, not an error.
+         * @description The signed-in organiser's own events, upcoming first then past, each with its
+         *     Yes/No/Maybe counts (AC-017): never another organiser's events (AC-018, NFR-009).
+         *
+         *     Upcoming events are ordered soonest first; past events follow, most recently
+         *     happened first. An empty list is a normal, successful result, not an error.
          */
         get: operations["list_events_events_get"];
         put?: never;
@@ -220,6 +223,30 @@ export interface components {
             capacity?: number | null;
             /** Publictoken */
             publicToken: string;
+        };
+        /**
+         * EventSummary
+         * @description One entry of GET /events: an owned event's date, title and its Yes/No/Maybe
+         *     response counts (AC-017), listed upcoming first then past (AC-018 keeps this to
+         *     only the signed-in organiser's own events).
+         */
+        EventSummary: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Date */
+            date: string;
+            /** Time */
+            time: string;
+            /** Timezone */
+            timezone: string;
+            /** Yescount */
+            yesCount: number;
+            /** Nocount */
+            noCount: number;
+            /** Maybecount */
+            maybeCount: number;
         };
         /**
          * EventUpdateRequest
@@ -508,7 +535,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventResponse"][];
+                    "application/json": components["schemas"]["EventSummary"][];
                 };
             };
         };

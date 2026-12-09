@@ -26,6 +26,7 @@ from app.routers.events import (
     delete_event,
     event_starts_in_the_future,
     get_event,
+    list_events,
     update_event,
     validate_event_fields,
 )
@@ -300,3 +301,79 @@ def test_ac016_deleting_another_organisers_event_is_refused(db_session: Session)
     assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
     unchanged = get_event(created.id, owner, db_session)
     assert unchanged.title == "Annual Charity Gala"
+
+
+def _add_rsvps(db_session: Session, event_id: str, **counts: int) -> None:
+    for response, count in counts.items():
+        for _ in range(count):
+            db_session.add(
+                Rsvp(
+                    id=str(uuid4()),
+                    event_id=event_id,
+                    name="Guest",
+                    email="guest@example.com",
+                    response=response,
+                    extra_guests=0,
+                )
+            )
+    db_session.commit()
+
+
+def test_ac017_lists_only_the_callers_events_upcoming_first_then_past(
+    db_session: Session,
+) -> None:
+    organiser = _organiser(db_session)
+    past = Event(
+        id=str(uuid4()),
+        organiser_id=organiser.id,
+        title="Past Picnic",
+        description=None,
+        location="Park",
+        date="2020-01-10",
+        time="10:00",
+        timezone=TIMEZONE,
+        capacity=None,
+        public_token=str(uuid4()),
+    )
+    db_session.add(past)
+    db_session.commit()
+    soon = create_event(
+        _valid_request(title="Spring Gala", date="2027-03-15", time="18:00"),
+        organiser,
+        db_session,
+    )
+    create_event(
+        _valid_request(title="Summer BBQ", date="2027-06-01", time="12:00"),
+        organiser,
+        db_session,
+    )
+    _add_rsvps(db_session, past.id, yes=5, no=2, maybe=1)
+    _add_rsvps(db_session, soon.id, yes=3, no=1, maybe=2)
+
+    results = list_events(organiser, db_session)
+
+    assert [event.title for event in results] == ["Spring Gala", "Summer BBQ", "Past Picnic"]
+    by_title = {event.title: event for event in results}
+    assert (by_title["Spring Gala"].yes_count, by_title["Spring Gala"].no_count) == (3, 1)
+    assert by_title["Spring Gala"].maybe_count == 2
+    assert (by_title["Summer BBQ"].yes_count, by_title["Summer BBQ"].no_count) == (0, 0)
+    assert by_title["Summer BBQ"].maybe_count == 0
+    assert (by_title["Past Picnic"].yes_count, by_title["Past Picnic"].no_count) == (5, 2)
+    assert by_title["Past Picnic"].maybe_count == 1
+
+
+def test_ac017_an_organiser_with_no_events_gets_an_empty_list(db_session: Session) -> None:
+    organiser = _organiser(db_session)
+
+    assert list_events(organiser, db_session) == []
+
+
+def test_ac018_another_organisers_events_never_appear(db_session: Session) -> None:
+    mine = _organiser(db_session)
+    other = _organiser(db_session)
+    create_event(_valid_request(title="Mine"), mine, db_session)
+    create_event(_valid_request(title="Theirs"), other, db_session)
+
+    results = list_events(mine, db_session)
+
+    assert [event.title for event in results] == ["Mine"]

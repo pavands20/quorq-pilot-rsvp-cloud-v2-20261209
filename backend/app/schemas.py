@@ -117,3 +117,19 @@ class EventResponse(ApiModel):
     timezone: str
     capacity: int | None = None
     public_token: str
+
+
+class EventSummary(ApiModel):
+    """One entry of GET /events: an owned event's date, title and its Yes/No/Maybe
+    response counts (AC-017), listed upcoming first then past (AC-018 keeps this to
+    only the signed-in organiser's own events).
+    """
+
+    id: str
+    title: str
+    date: str
+    time: str
+    timezone: str
+    yes_count: int
+    no_count: int
+    maybe_count: int
