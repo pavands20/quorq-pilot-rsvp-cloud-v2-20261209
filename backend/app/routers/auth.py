@@ -23,7 +23,6 @@ from app.auth import (
     current_user,
     ensure_user,
     find_user,
-    issue_token,
     revoke_session,
     user_id,
     verify_password,
@@ -79,7 +78,12 @@ def signup(body: SignupRequest, session: Annotated[Session, Depends(get_db)]) ->
     session.commit()
     user = find_user(session, email)
     assert user is not None  # just created, in the same session
-    return SignupResponse(id=user_id(user), token=issue_token(user))
+    # The same opaque, revocable, TTL-respecting session /auth/signin starts (AC-001
+    # "signed in to my organiser area"), not a long-lived JWT: so a signed-up session
+    # expires and is revoked exactly like a signed-in one (AC-008).
+    token = create_session(session, user)
+    session.commit()
+    return SignupResponse(id=user_id(user), token=token)
 
 
 @router.post(

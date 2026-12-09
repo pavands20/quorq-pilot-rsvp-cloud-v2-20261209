@@ -25,7 +25,8 @@ def _create_event(client: TestClient, token: str, title: str = "Sample Event") -
     payload = {
         "title": title,
         "location": "Community Hall",
-        "start": "2027-03-20T18:00:00",
+        "date": "2027-03-20",
+        "time": "18:00",
         "timezone": "Europe/London",
         "capacity": 50,
     }
@@ -61,7 +62,8 @@ def test_tc021_creating_an_event_without_a_session_token_is_refused(
     payload = {
         "title": "Annual Meetup",
         "capacity": 50,
-        "start": "2027-03-20T18:00:00",
+        "date": "2027-03-20",
+        "time": "18:00",
         "timezone": "Europe/London",
     }
 

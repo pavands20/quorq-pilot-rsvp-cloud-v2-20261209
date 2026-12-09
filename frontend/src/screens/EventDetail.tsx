@@ -302,7 +302,9 @@ export default function Screen() {
                   onClick={() => {
                     try {
                       navigator.clipboard.writeText("https://" + EVENT.link);
-                    } catch (e) {}
+                    } catch (e) {
+                      // ignore: clipboard can be unavailable (e.g. insecure context); notice still shows
+                    }
                     setNotice("Link copied. Anyone with it can answer the RSVP.");
                   }}
                 >

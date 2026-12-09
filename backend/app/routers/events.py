@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api_model import ApiModel
 from app.auth import current_user, user_id
 from app.database import get_db
 from app.errors import (
@@ -26,6 +27,33 @@ from app.errors import (
 )
 from app.models import Event, User
 from app.schemas import EventCreateRequest, EventResponse
+
+
+class EventUpdateRequest(ApiModel):
+    """What PATCH /events/{id} takes: any subset of an event's fields to change (FR-3).
+
+    Every field is optional here (unlike EventCreateRequest): only the fields the
+    organiser actually sends are changed, everything else on the event stays as it was.
+    """
+
+    title: str | None = None
+    description: str | None = None
+    location: str | None = None
+    date: str | None = None
+    time: str | None = None
+    timezone: str | None = None
+    capacity: int | None = None
+
+
+def _owned_event(session: Session, user: User, event_id: str) -> Event:
+    """The caller's own event by id, or a 404 (an organiser's event is invisible to
+    anyone else, FR-3): never distinguishes "missing" from "not yours".
+    """
+    event = session.get(Event, event_id)
+    if event is None or event.organiser_id != user_id(user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found.")
+    return event
+
 
 router = APIRouter(prefix="/events", tags=["Events"])
 
@@ -116,3 +144,50 @@ def create_event(
     session.add(event)
     session.commit()
     return EventResponse.model_validate(event)
+
+
+@router.get("")
+def list_events(
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> list[EventResponse]:
+    """The signed-in organiser's own events (FR-4, AC-007): an empty list is a
+    normal, successful result, not an error.
+    """
+    events = session.scalars(select(Event).where(Event.organiser_id == user_id(user))).all()
+    return [EventResponse.model_validate(event) for event in events]
+
+
+@router.get("/{event_id}")
+def get_event(
+    event_id: str,
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> EventResponse:
+    event = _owned_event(session, user, event_id)
+    return EventResponse.model_validate(event)
+
+
+@router.patch("/{event_id}")
+def update_event(
+    event_id: str,
+    body: EventUpdateRequest,
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> EventResponse:
+    event = _owned_event(session, user, event_id)
+    for field, value in body.model_dump(exclude_unset=True).items():
+        setattr(event, field, value)
+    session.commit()
+    return EventResponse.model_validate(event)
+
+
+@router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_event(
+    event_id: str,
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> None:
+    event = _owned_event(session, user, event_id)
+    session.delete(event)
+    session.commit()
