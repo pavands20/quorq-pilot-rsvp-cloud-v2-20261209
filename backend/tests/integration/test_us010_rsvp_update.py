@@ -88,13 +88,15 @@ def test_tc113_resubmitting_with_the_same_email_updates_the_existing_rsvp(
     assert second_body["response"] == "maybe"
     assert second_body["extraGuests"] == 0
 
-    guests = _guest_list(client, organiser_token, event_id)
+    guest_list = _guest_list(client, organiser_token, event_id)
+    guests = guest_list["guests"]
     matching = [guest for guest in guests if guest["email"] == "alice@example.com"]
-    assert len(matching) == 1, guests
+    assert len(matching) == 1, guest_list
     alice = matching[0]
     assert alice["name"] == "Alice W."
     assert alice["response"] == "maybe"
     assert alice["extraGuests"] == 0
+    assert guest_list["headcount"] == 0, guest_list
 
 
 def test_tc115_a_new_email_creates_a_separate_guest_entry(client: TestClient) -> None:
@@ -132,7 +134,7 @@ def test_tc115_a_new_email_creates_a_separate_guest_entry(client: TestClient) ->
     assert body["response"] == "yes"
     assert body["extraGuests"] == 1
 
-    guests = _guest_list(client, organiser_token, event_id)
+    guests = _guest_list(client, organiser_token, event_id)["guests"]
     alice = next(guest for guest in guests if guest["email"] == "alice@example.com")
     bob = next(guest for guest in guests if guest["email"] == "bob@example.com")
     assert alice["name"] == "Alice Wong"
@@ -182,7 +184,7 @@ def test_tc117_a_distinct_new_email_is_a_separate_entry_from_the_original(
     assert body["response"] == "no"
     assert body["extraGuests"] == 0
 
-    guests = _guest_list(client, organiser_token, event_id)
+    guests = _guest_list(client, organiser_token, event_id)["guests"]
     original = next(guest for guest in guests if guest["email"] == "alice@example.com")
     new_entry = next(guest for guest in guests if guest["email"] == "alice.wong@example.com")
     assert original["response"] == "yes"

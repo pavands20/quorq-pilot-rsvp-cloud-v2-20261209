@@ -114,7 +114,8 @@ def test_tc098_increasing_extras_beyond_remaining_space_is_refused(client: TestC
     assert dana_again.status_code not in (200, 201), dana_again.text
     assert "This event is full" in dana_again.text
 
-    guests = _guest_list(client, organiser_token, event_id)
+    guest_list = _guest_list(client, organiser_token, event_id)
+    guests = guest_list["guests"]
     dana_entry = next(guest for guest in guests if guest["email"] == "dana@example.com")
     assert dana_entry["response"] == "yes"
     assert dana_entry["extraGuests"] == 1
@@ -122,6 +123,7 @@ def test_tc098_increasing_extras_beyond_remaining_space_is_refused(client: TestC
     yes_guests = [guest for guest in guests if guest["response"] == "yes"]
     headcount = sum(1 + guest["extraGuests"] for guest in yes_guests)
     assert headcount == 4
+    assert guest_list["headcount"] == 4
 
 
 def test_tc100_no_is_accepted_on_a_full_event(client: TestClient) -> None:
@@ -230,9 +232,13 @@ def test_tc103_yes_accepted_on_event_with_no_capacity_set_however_many_yes_answe
     assert body["response"] == "yes"
     assert body["extraGuests"] == 5
 
-    guests = _guest_list(client, organiser_token, event_id)
+    guest_list = _guest_list(client, organiser_token, event_id)
+    guests = guest_list["guests"]
     liam_entry = next(guest for guest in guests if guest["email"] == "liam@example.com")
     assert liam_entry["response"] == "yes"
     assert liam_entry["extraGuests"] == 5
     yes_guests = [guest for guest in guests if guest["response"] == "yes"]
     assert len(yes_guests) == 51
+    headcount = sum(1 + guest["extraGuests"] for guest in yes_guests)
+    assert headcount == 55
+    assert guest_list["headcount"] == 55

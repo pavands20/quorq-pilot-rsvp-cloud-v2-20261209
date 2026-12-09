@@ -492,10 +492,12 @@ def submit_rsvp(
     existing = session.scalars(
         select(Rsvp).where(Rsvp.event_id == event.id, Rsvp.email == body.email)
     ).first()
+    answered_at = datetime.now(UTC)
     if existing is not None:
         existing.name = body.name
         existing.response = body.response
         existing.extra_guests = body.extra_guests
+        existing.answered_at = answered_at
         rsvp = existing
     else:
         rsvp = Rsvp(
@@ -505,6 +507,7 @@ def submit_rsvp(
             email=body.email,
             response=body.response,
             extra_guests=body.extra_guests,
+            answered_at=answered_at,
         )
         session.add(rsvp)
     session.commit()
