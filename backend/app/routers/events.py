@@ -15,43 +15,27 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api_model import ApiModel
 from app.auth import current_user, user_id
 from app.database import get_db
 from app.errors import (
     EVENT_CAPACITY_INVALID,
     EVENT_DESCRIPTION_TOO_LONG,
     EVENT_LOCATION_TOO_LONG,
+    EVENT_NOT_FOUND,
     EVENT_START_IN_PAST,
     EVENT_TITLE_TOO_LONG,
 )
 from app.models import Event, User
-from app.schemas import EventCreateRequest, EventResponse
-
-
-class EventUpdateRequest(ApiModel):
-    """What PATCH /events/{id} takes: any subset of an event's fields to change (FR-3).
-
-    Every field is optional here (unlike EventCreateRequest): only the fields the
-    organiser actually sends are changed, everything else on the event stays as it was.
-    """
-
-    title: str | None = None
-    description: str | None = None
-    location: str | None = None
-    date: str | None = None
-    time: str | None = None
-    timezone: str | None = None
-    capacity: int | None = None
+from app.schemas import EventCreateRequest, EventResponse, EventUpdateRequest
 
 
 def _owned_event(session: Session, user: User, event_id: str) -> Event:
     """The caller's own event by id, or a 404 (an organiser's event is invisible to
-    anyone else, FR-3): never distinguishes "missing" from "not yours".
+    anyone else, AC-013, NFR-009): never distinguishes "missing" from "not yours".
     """
     event = session.get(Event, event_id)
     if event is None or event.organiser_id != user_id(user):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found.")
+        raise HTTPException(*EVENT_NOT_FOUND)
     return event
 
 
@@ -68,6 +52,25 @@ CAPACITY_MAX = 1000
 PUBLIC_TOKEN_BYTES = 32
 
 
+def validate_event_values(
+    title: str, description: str | None, location: str, capacity: int | None
+) -> None:
+    """Raises the field-specific error (AC-010, AC-011) the values fail, if any.
+
+    Shared by creation and editing (AC-012): the same bounds apply whichever
+    endpoint supplies the values, whether fresh from the request or merged with an
+    existing event's unchanged fields.
+    """
+    if len(title) > TITLE_MAX_LENGTH:
+        raise HTTPException(*EVENT_TITLE_TOO_LONG)
+    if description is not None and len(description) > DESCRIPTION_MAX_LENGTH:
+        raise HTTPException(*EVENT_DESCRIPTION_TOO_LONG)
+    if len(location) > LOCATION_MAX_LENGTH:
+        raise HTTPException(*EVENT_LOCATION_TOO_LONG)
+    if capacity is not None and not (CAPACITY_MIN <= capacity <= CAPACITY_MAX):
+        raise HTTPException(*EVENT_CAPACITY_INVALID)
+
+
 def validate_event_fields(body: EventCreateRequest) -> None:
     """Raises the field-specific error (AC-010, AC-011) the fields fail, if any.
 
@@ -76,14 +79,7 @@ def validate_event_fields(body: EventCreateRequest) -> None:
     clear, field-naming message (NFR-003); this only covers the checks a type alone
     cannot express.
     """
-    if len(body.title) > TITLE_MAX_LENGTH:
-        raise HTTPException(*EVENT_TITLE_TOO_LONG)
-    if body.description is not None and len(body.description) > DESCRIPTION_MAX_LENGTH:
-        raise HTTPException(*EVENT_DESCRIPTION_TOO_LONG)
-    if len(body.location) > LOCATION_MAX_LENGTH:
-        raise HTTPException(*EVENT_LOCATION_TOO_LONG)
-    if body.capacity is not None and not (CAPACITY_MIN <= body.capacity <= CAPACITY_MAX):
-        raise HTTPException(*EVENT_CAPACITY_INVALID)
+    validate_event_values(body.title, body.description, body.location, body.capacity)
 
 
 def event_starts_in_the_future(date: str, time: str, timezone: str) -> bool:
@@ -158,7 +154,12 @@ def list_events(
     return [EventResponse.model_validate(event) for event in events]
 
 
-@router.get("/{event_id}")
+@router.get(
+    "/{event_id}",
+    responses={
+        EVENT_NOT_FOUND[0]: {"description": EVENT_NOT_FOUND[1]},
+    },
+)
 def get_event(
     event_id: str,
     user: Annotated[User, Depends(current_user)],
@@ -168,21 +169,59 @@ def get_event(
     return EventResponse.model_validate(event)
 
 
-@router.patch("/{event_id}")
+@router.patch(
+    "/{event_id}",
+    responses={
+        EVENT_TITLE_TOO_LONG[0]: {"description": EVENT_TITLE_TOO_LONG[1]},
+        EVENT_DESCRIPTION_TOO_LONG[0]: {"description": EVENT_DESCRIPTION_TOO_LONG[1]},
+        EVENT_LOCATION_TOO_LONG[0]: {"description": EVENT_LOCATION_TOO_LONG[1]},
+        EVENT_CAPACITY_INVALID[0]: {"description": EVENT_CAPACITY_INVALID[1]},
+        EVENT_START_IN_PAST[0]: {"description": EVENT_START_IN_PAST[1]},
+        EVENT_NOT_FOUND[0]: {"description": EVENT_NOT_FOUND[1]},
+    },
+)
 def update_event(
     event_id: str,
     body: EventUpdateRequest,
     user: Annotated[User, Depends(current_user)],
     session: Annotated[Session, Depends(get_db)],
 ) -> EventResponse:
+    """Applies the same validation rules as creation (AC-012) to any field sent, scoped
+    to the caller's own event (AC-013): an event owned by another organiser is
+    invisible, so it can never be reached to edit.
+
+    Validates the merge of the sent fields with the event's current ones (not the
+    sent fields alone): a field left out keeps its existing, already-valid value, so
+    only what actually changes needs to pass.
+    """
     event = _owned_event(session, user, event_id)
-    for field, value in body.model_dump(exclude_unset=True).items():
+    updates = body.model_dump(exclude_unset=True)
+
+    merged_title = updates.get("title", event.title)
+    merged_description = updates.get("description", event.description)
+    merged_location = updates.get("location", event.location)
+    merged_capacity = updates.get("capacity", event.capacity)
+    validate_event_values(merged_title, merged_description, merged_location, merged_capacity)
+
+    merged_date = updates.get("date", event.date)
+    merged_time = updates.get("time", event.time)
+    merged_timezone = updates.get("timezone", event.timezone)
+    if not event_starts_in_the_future(merged_date, merged_time, merged_timezone):
+        raise HTTPException(*EVENT_START_IN_PAST)
+
+    for field, value in updates.items():
         setattr(event, field, value)
     session.commit()
     return EventResponse.model_validate(event)
 
 
-@router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{event_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        EVENT_NOT_FOUND[0]: {"description": EVENT_NOT_FOUND[1]},
+    },
+)
 def delete_event(
     event_id: str,
     user: Annotated[User, Depends(current_user)],

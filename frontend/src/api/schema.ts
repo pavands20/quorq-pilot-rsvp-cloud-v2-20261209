@@ -96,7 +96,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Events
+         * @description The signed-in organiser's own events (FR-4, AC-007): an empty list is a
+         *     normal, successful result, not an error.
+         */
+        get: operations["list_events_events_get"];
         put?: never;
         /** Create Event */
         post: operations["create_event_events_post"];
@@ -104,6 +109,34 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/events/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Event */
+        get: operations["get_event_events__event_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Event */
+        delete: operations["delete_event_events__event_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Event
+         * @description Applies the same validation rules as creation (AC-012) to any field sent, scoped
+         *     to the caller's own event (AC-013): an event owned by another organiser is
+         *     invisible, so it can never be reached to edit.
+         *
+         *     Validates the merge of the sent fields with the event's current ones (not the
+         *     sent fields alone): a field left out keeps its existing, already-valid value, so
+         *     only what actually changes needs to pass.
+         */
+        patch: operations["update_event_events__event_id__patch"];
         trace?: never;
     };
     "/health": {
@@ -187,6 +220,29 @@ export interface components {
             capacity?: number | null;
             /** Publictoken */
             publicToken: string;
+        };
+        /**
+         * EventUpdateRequest
+         * @description What PATCH /events/{id} takes: any subset of an event's fields to change
+         *     (AC-012). Every field is optional here (unlike EventCreateRequest): only the
+         *     fields the organiser actually sends are changed, everything else on the event
+         *     stays as it was. The same validation rules as creation apply to any field sent.
+         */
+        EventUpdateRequest: {
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Date */
+            date?: string | null;
+            /** Time */
+            time?: string | null;
+            /** Timezone */
+            timezone?: string | null;
+            /** Capacity */
+            capacity?: number | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -437,6 +493,26 @@ export interface operations {
             };
         };
     };
+    list_events_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventResponse"][];
+                };
+            };
+        };
+    };
     create_event_events_post: {
         parameters: {
             query?: never;
@@ -461,6 +537,129 @@ export interface operations {
             };
             /** @description The date/time field is invalid: it must be in the future. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_event_events__event_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventResponse"];
+                };
+            };
+            /** @description Event not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_event_events__event_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Event not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_event_events__event_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventResponse"];
+                };
+            };
+            /** @description The date/time field is invalid: it must be in the future. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Event not found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

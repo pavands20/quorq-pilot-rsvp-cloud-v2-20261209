@@ -68,3 +68,11 @@ EVENT_START_IN_PAST = (
     status.HTTP_400_BAD_REQUEST,
     "The date/time field is invalid: it must be in the future.",
 )
+
+# GET/PATCH/DELETE /events/{id} (AC-013, NFR-009): the event does not exist, or it
+# belongs to another organiser. Both cases share this message and status, so an
+# organiser can never tell another organiser's event apart from a missing one.
+EVENT_NOT_FOUND = (
+    status.HTTP_404_NOT_FOUND,
+    "Event not found.",
+)

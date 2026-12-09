@@ -1,6 +1,7 @@
 // @ts-nocheck -- generated from the approved design under its JS runtime contract; not hand-written TypeScript.
 
 import React from "react";
+import { useSearchParams } from "react-router-dom";
 
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
@@ -125,15 +126,51 @@ const Field = ({ id, label, hint, error, count, max, children }) => (
 
 export default function Screen() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const eventId = searchParams.get("id");
+  const isEdit = Boolean(eventId);
+
   const [values, setValues] = React.useState(EMPTY);
   const [errors, setErrors] = React.useState({});
   const [formError, setFormError] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const [created, setCreated] = React.useState(null);
+  const [updated, setUpdated] = React.useState(false);
+  // "loading" while the owned event's details are fetched (edit mode only), "denied"
+  // when the event belongs to another organiser or no longer exists (AC-013, NFR-009).
+  const [loadState, setLoadState] = React.useState(isEdit ? "loading" : "ready");
 
   const ink = brand.primaryColor;
   const mute = brand.neutralColor;
   const accent = brand.accentColor;
+
+  React.useEffect(() => {
+    if (!isEdit) return;
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await api.GET("/events/{event_id}", {
+        params: { path: { event_id: eventId } },
+      });
+      if (cancelled) return;
+      if (error) {
+        setLoadState("denied");
+        return;
+      }
+      setValues({
+        title: data.title,
+        description: data.description ?? "",
+        location: data.location,
+        date: data.date,
+        time: data.time,
+        timezone: data.timezone,
+        capacity: data.capacity == null ? "" : String(data.capacity),
+      });
+      setLoadState("ready");
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, isEdit]);
 
   const set = (key, value) => {
     setValues((v) => ({ ...v, [key]: value }));
@@ -163,17 +200,21 @@ export default function Screen() {
     }
 
     setSubmitting(true);
-    const { data, error } = await api.POST("/events", {
-      body: {
-        title: values.title.trim(),
-        description: values.description.trim() === "" ? undefined : values.description.trim(),
-        location: values.location.trim(),
-        date: values.date,
-        time: values.time,
-        timezone: values.timezone,
-        capacity: values.capacity.trim() === "" ? undefined : Number(values.capacity.trim()),
-      },
-    });
+    const body = {
+      title: values.title.trim(),
+      description: values.description.trim() === "" ? undefined : values.description.trim(),
+      location: values.location.trim(),
+      date: values.date,
+      time: values.time,
+      timezone: values.timezone,
+      capacity: values.capacity.trim() === "" ? undefined : Number(values.capacity.trim()),
+    };
+    // Any field sent is checked against the same rules as creation (AC-012); the event
+    // itself is scoped to the caller by the API (AC-013), so an id for another
+    // organiser's event is refused rather than applied.
+    const { data, error } = isEdit
+      ? await api.PATCH("/events/{event_id}", { params: { path: { event_id: eventId } }, body })
+      : await api.POST("/events", { body });
     setSubmitting(false);
 
     if (error) {
@@ -188,7 +229,8 @@ export default function Screen() {
       return;
     }
 
-    setCreated(data);
+    if (isEdit) setUpdated(true);
+    else setCreated(data);
   };
 
   const inputStyle = (key) => ({
@@ -197,6 +239,95 @@ export default function Screen() {
     color: ink,
   });
   const inputClass = "w-full border-2 bg-white px-3 py-2 text-base";
+
+  if (isEdit && loadState === "loading") {
+    return (
+      <div className="mx-auto max-w-2xl p-6" style={{ fontFamily: brand.fontBody }}>
+        <p role="status" className="text-sm" style={{ color: mute }}>
+          Loading event…
+        </p>
+      </div>
+    );
+  }
+
+  if (isEdit && loadState === "denied") {
+    return (
+      <div className="mx-auto max-w-2xl p-6" style={{ fontFamily: brand.fontBody }}>
+        <div className="border-2 p-6" style={{ borderColor: accent }} role="alert">
+          <div className="flex items-start gap-3">
+            <AlertCircle
+              size={20}
+              aria-hidden="true"
+              style={{ color: accent }}
+              className="mt-0.5"
+            />
+            <div>
+              <h1
+                className="text-xl font-bold"
+                style={{ color: ink, fontFamily: brand.fontHeading }}
+              >
+                This event is not yours
+              </h1>
+              <p className="mt-2 text-sm" style={{ color: mute }}>
+                Only the organiser who created this event can view or change it.
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 flex gap-2">
+            <Button
+              type="button"
+              onClick={() => navigate("events")}
+              className="min-h-[44px] px-4 text-sm font-bold"
+              style={{
+                backgroundColor: ink,
+                color: brand.backgroundColor,
+                borderRadius: brand.radius,
+              }}
+            >
+              Back to my events
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (updated) {
+    return (
+      <div className="mx-auto max-w-2xl p-6" style={{ fontFamily: brand.fontBody }}>
+        <div className="border-2 p-6" style={{ borderColor: ink }} role="status">
+          <div className="flex items-start gap-3">
+            <CheckCircle size={20} aria-hidden="true" style={{ color: ink }} className="mt-0.5" />
+            <div>
+              <h1
+                className="text-xl font-bold"
+                style={{ color: ink, fontFamily: brand.fontHeading }}
+              >
+                Event updated
+              </h1>
+              <p className="mt-2 text-sm" style={{ color: mute }}>
+                Your changes are saved and shown on the public page.
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 flex gap-2">
+            <Button
+              type="button"
+              onClick={() => navigate("events")}
+              className="min-h-[44px] px-4 text-sm font-bold"
+              style={{
+                backgroundColor: ink,
+                color: brand.backgroundColor,
+                borderRadius: brand.radius,
+              }}
+            >
+              Back to my events
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (created) {
     return (
@@ -244,10 +375,12 @@ export default function Screen() {
         className="text-2xl font-bold tracking-tight"
         style={{ color: ink, fontFamily: brand.fontHeading }}
       >
-        Create event
+        {isEdit ? "Edit event" : "Create event"}
       </h1>
       <p className="mt-2 text-sm" style={{ color: mute }}>
-        Fill in the key details. A unique public link is created once you submit.
+        {isEdit
+          ? "Change any field and save. The same rules as creating an event apply."
+          : "Fill in the key details. A unique public link is created once you submit."}
       </p>
 
       {formError ? (
@@ -392,7 +525,13 @@ export default function Screen() {
             opacity: submitting ? 0.55 : 1,
           }}
         >
-          {submitting ? "Creating event…" : "Create event"}
+          {isEdit
+            ? submitting
+              ? "Saving changes…"
+              : "Save changes"
+            : submitting
+              ? "Creating event…"
+              : "Create event"}
         </Button>
       </form>
     </div>

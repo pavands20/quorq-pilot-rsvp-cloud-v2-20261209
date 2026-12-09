@@ -5,9 +5,10 @@ import React from "react";
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
-import { useNavigate } from "@/lib/navigate";
+import { useNavigate, toPath } from "@/lib/navigate";
 import { api } from "@/api/client";
 import { clearSessionToken } from "@/lib/api";
+import { useNavigate as useRouterNavigate } from "react-router-dom";
 
 const { Button, Input, Label, Table, THead, TBody, TR, TH, TD, Tabs, Stat, Empty } = UI;
 
@@ -143,6 +144,11 @@ const EVENTS = [
 
 export default function Screen() {
   const navigate = useNavigate();
+  const routerNavigate = useRouterNavigate();
+  // Opens the Event Form in edit mode for this row's own event (AC-012); a route
+  // param keeps this a plain link rather than a new navigation convention.
+  const editEvent = (row) =>
+    routerNavigate(`${toPath("event-form")}?id=${encodeURIComponent(row.id)}`);
   const ink = brand.primaryColor;
   const grey = brand.neutralColor;
   const accent = brand.accentColor;
@@ -657,6 +663,15 @@ export default function Screen() {
                             >
                               Open
                               <Icons.ChevronRight className="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                            <Button
+                              type="button"
+                              className={`${btnBase} bg-white`}
+                              style={{ borderColor: ink, color: ink, borderRadius: brand.radius }}
+                              onClick={() => editEvent(row)}
+                            >
+                              <Icons.Edit className="h-4 w-4" aria-hidden="true" />
+                              <span className="sr-only sm:not-sr-only">Edit</span>
                             </Button>
                             <Button
                               type="button"

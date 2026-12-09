@@ -87,6 +87,22 @@ class EventCreateRequest(ApiModel):
     capacity: int | None = None
 
 
+class EventUpdateRequest(ApiModel):
+    """What PATCH /events/{id} takes: any subset of an event's fields to change
+    (AC-012). Every field is optional here (unlike EventCreateRequest): only the
+    fields the organiser actually sends are changed, everything else on the event
+    stays as it was. The same validation rules as creation apply to any field sent.
+    """
+
+    title: str | None = None
+    description: str | None = None
+    location: str | None = None
+    date: str | None = None
+    time: str | None = None
+    timezone: str | None = None
+    capacity: int | None = None
+
+
 class EventResponse(ApiModel):
     """What POST /events returns: the stored event and its unique, hard-to-guess public
     link (AC-009, NFR-007).

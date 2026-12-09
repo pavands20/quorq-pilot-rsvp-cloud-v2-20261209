@@ -16,11 +16,18 @@ from app.errors import (
     EVENT_CAPACITY_INVALID,
     EVENT_DESCRIPTION_TOO_LONG,
     EVENT_LOCATION_TOO_LONG,
+    EVENT_NOT_FOUND,
     EVENT_START_IN_PAST,
     EVENT_TITLE_TOO_LONG,
 )
-from app.routers.events import create_event, event_starts_in_the_future, validate_event_fields
-from app.schemas import EventCreateRequest
+from app.routers.events import (
+    create_event,
+    event_starts_in_the_future,
+    get_event,
+    update_event,
+    validate_event_fields,
+)
+from app.schemas import EventCreateRequest, EventUpdateRequest
 
 FUTURE_DATE = "2027-06-15"
 FUTURE_TIME = "18:00"
@@ -152,3 +159,83 @@ def test_ac011_creating_an_event_with_a_past_start_is_refused(db_session: Sessio
         create_event(_valid_request(date="2020-01-01", time="10:00"), organiser, db_session)
 
     assert excinfo.value.status_code == EVENT_START_IN_PAST[0]
+
+
+def test_ac012_edits_to_an_owned_event_are_saved(db_session: Session) -> None:
+    organiser = _organiser(db_session)
+    created = create_event(_valid_request(), organiser, db_session)
+
+    updated = update_event(
+        created.id,
+        EventUpdateRequest(title="Updated Title", capacity=200),
+        organiser,
+        db_session,
+    )
+
+    assert updated.title == "Updated Title"
+    assert updated.capacity == 200
+    # Fields not sent keep their original values.
+    assert updated.location == "123 Main St, Springfield"
+
+
+def test_ac012_rejects_an_out_of_range_capacity_and_keeps_the_original(
+    db_session: Session,
+) -> None:
+    organiser = _organiser(db_session)
+    created = create_event(_valid_request(capacity=50), organiser, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        update_event(created.id, EventUpdateRequest(capacity=0), organiser, db_session)
+
+    assert excinfo.value.status_code == EVENT_CAPACITY_INVALID[0]
+    unchanged = get_event(created.id, organiser, db_session)
+    assert unchanged.capacity == 50
+
+
+def test_ac012_rejects_a_title_longer_than_120_characters_on_edit(db_session: Session) -> None:
+    organiser = _organiser(db_session)
+    created = create_event(_valid_request(), organiser, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        update_event(created.id, EventUpdateRequest(title="A" * 121), organiser, db_session)
+
+    assert excinfo.value.status_code == EVENT_TITLE_TOO_LONG[0]
+
+
+def test_ac012_rejects_a_past_start_time_on_edit(db_session: Session) -> None:
+    organiser = _organiser(db_session)
+    created = create_event(_valid_request(), organiser, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        update_event(
+            created.id,
+            EventUpdateRequest(date="2020-01-01", time="10:00"),
+            organiser,
+            db_session,
+        )
+
+    assert excinfo.value.status_code == EVENT_START_IN_PAST[0]
+
+
+def test_ac013_viewing_another_organisers_event_is_refused(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    stranger = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        get_event(created.id, stranger, db_session)
+
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+
+
+def test_ac013_editing_another_organisers_event_is_refused(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    stranger = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        update_event(created.id, EventUpdateRequest(title="Hacked Title"), stranger, db_session)
+
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+    unchanged = get_event(created.id, owner, db_session)
+    assert unchanged.title == "Annual Charity Gala"

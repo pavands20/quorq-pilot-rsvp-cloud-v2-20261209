@@ -1,20 +1,26 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import Screen from "./EventForm";
 
 const mockPost = vi.fn();
+const mockGet = vi.fn();
+const mockPatch = vi.fn();
 vi.mock("@/api/client", () => ({
   api: {
     POST: (...args: unknown[]) => mockPost(...args),
+    GET: (...args: unknown[]) => mockGet(...args),
+    PATCH: (...args: unknown[]) => mockPatch(...args),
   },
 }));
 
-function renderScreen() {
+function renderScreen(initialPath = "/event-form") {
   render(
-    <MemoryRouter>
-      <Screen />
+    <MemoryRouter initialEntries={[initialPath]}>
+      <Routes>
+        <Route path="/event-form" element={<Screen />} />
+      </Routes>
     </MemoryRouter>,
   );
 }
@@ -32,6 +38,8 @@ function fillRequiredFields() {
 
 afterEach(() => {
   mockPost.mockReset();
+  mockGet.mockReset();
+  mockPatch.mockReset();
 });
 
 describe("EventForm screen", () => {
@@ -141,5 +149,67 @@ describe("EventForm screen", () => {
     expect(
       await screen.findByText("The title field is invalid: it must be at most 120 characters."),
     ).toBeInTheDocument();
+  });
+
+  it("[AC-012] loads an owned event in edit mode, saves changes and shows them applied", async () => {
+    mockGet.mockResolvedValue({
+      data: {
+        id: "evt_9",
+        title: "Annual Charity Gala",
+        description: null,
+        location: "123 Main St, Springfield",
+        date: "2027-02-05",
+        time: "17:00",
+        timezone: "Europe/London",
+        capacity: null,
+        publicToken: "k7m2-xq9f-rb41",
+      },
+      error: undefined,
+      response: { status: 200 },
+    });
+    mockPatch.mockResolvedValue({
+      data: { id: "evt_9", publicToken: "k7m2-xq9f-rb41" },
+      error: undefined,
+      response: { status: 200 },
+    });
+
+    renderScreen("/event-form?id=evt_9");
+
+    expect(await screen.findByLabelText("Title")).toHaveValue("Annual Charity Gala");
+    expect(mockGet).toHaveBeenCalledWith("/events/{event_id}", {
+      params: { path: { event_id: "evt_9" } },
+    });
+
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Annual Charity Gala (rescheduled)" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Your changes are saved and shown on the public page.",
+      ),
+    );
+    expect(mockPatch).toHaveBeenCalledWith("/events/{event_id}", {
+      params: { path: { event_id: "evt_9" } },
+      body: expect.objectContaining({ title: "Annual Charity Gala (rescheduled)" }),
+    });
+  });
+
+  it("[AC-013] refuses to show or edit an event that belongs to another organiser", async () => {
+    mockGet.mockResolvedValue({
+      data: undefined,
+      error: { detail: "Event not found." },
+      response: { status: 404 },
+    });
+
+    renderScreen("/event-form?id=evt_other");
+
+    expect(await screen.findByText("This event is not yours")).toBeInTheDocument();
+    expect(
+      screen.getByText("Only the organiser who created this event can view or change it."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
+    expect(mockPatch).not.toHaveBeenCalled();
   });
 });
