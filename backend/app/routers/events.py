@@ -420,9 +420,11 @@ def export_rsvps_csv(
     event = _owned_event(session, user, event_id)
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(["name", "email", "response", "extra_guests"])
-    for rsvp in event.rsvps:
-        writer.writerow([rsvp.name, rsvp.email, rsvp.response, rsvp.extra_guests])
+    writer.writerow(["name", "email", "response", "extra_guests", "answered_at"])
+    for rsvp in sorted(event.rsvps, key=lambda rsvp: rsvp.answered_at):
+        writer.writerow(
+            [rsvp.name, rsvp.email, rsvp.response, rsvp.extra_guests, rsvp.answered_at.isoformat()]
+        )
     return PlainTextResponse(buffer.getvalue(), media_type="text/csv")
 
 

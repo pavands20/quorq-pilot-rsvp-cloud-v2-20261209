@@ -30,6 +30,7 @@ from app.routers.events import (
     delete_event,
     event_accepts_rsvps,
     event_starts_in_the_future,
+    export_rsvps_csv,
     get_event,
     get_public_event,
     list_events,
@@ -735,3 +736,89 @@ def test_ac036_viewing_another_organisers_guest_list_is_refused_and_hides_emails
 
     assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
     assert "dana@example.com" not in str(excinfo.value.detail)
+
+
+def _csv_rows(csv_text: str) -> list[list[str]]:
+    import csv as csv_module
+    import io as io_module
+
+    return list(csv_module.reader(io_module.StringIO(csv_text)))
+
+
+def test_ac037_exports_each_guests_name_email_response_extras_and_answer_time(
+    db_session: Session,
+) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+    _add_guest(
+        db_session,
+        created.id,
+        name="Luis Vega",
+        email="luis@example.com",
+        response="yes",
+        extra_guests=2,
+    )
+    _add_guest(db_session, created.id, name="Ana Rios", email="ana@example.com", response="no")
+    _add_guest(
+        db_session,
+        created.id,
+        name="Sam Cole",
+        email="sam@example.com",
+        response="maybe",
+        extra_guests=1,
+    )
+
+    result = export_rsvps_csv(created.id, owner, db_session)
+
+    rows = _csv_rows(result.body.decode())
+    assert rows[0] == ["name", "email", "response", "extra_guests", "answered_at"]
+    data_rows = rows[1:]
+    assert len(data_rows) == 3
+    by_name = {row[0]: row for row in data_rows}
+    assert by_name["Luis Vega"][1:4] == ["luis@example.com", "yes", "2"]
+    assert by_name["Ana Rios"][1:4] == ["ana@example.com", "no", "0"]
+    assert by_name["Sam Cole"][1:4] == ["sam@example.com", "maybe", "1"]
+    assert all(row[4] for row in data_rows)
+
+
+def test_ac037_an_event_with_no_rsvps_exports_only_the_header_row(
+    db_session: Session,
+) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    result = export_rsvps_csv(created.id, owner, db_session)
+
+    rows = _csv_rows(result.body.decode())
+    assert rows == [["name", "email", "response", "extra_guests", "answered_at"]]
+
+
+def test_ac038_exporting_one_event_excludes_another_events_guests(
+    db_session: Session,
+) -> None:
+    owner = _organiser(db_session)
+    first = create_event(_valid_request(title="Annual Meetup"), owner, db_session)
+    second = create_event(_valid_request(title="Workshop"), owner, db_session)
+    _add_guest(db_session, first.id, name="Luis Vega", email="luis@example.com", response="yes")
+    _add_guest(db_session, second.id, name="Tom Reed", email="tom@example.com", response="yes")
+
+    result = export_rsvps_csv(second.id, owner, db_session)
+
+    rows = _csv_rows(result.body.decode())
+    data_rows = rows[1:]
+    assert len(data_rows) == 1
+    assert data_rows[0][0] == "Tom Reed"
+    assert "Luis Vega" not in result.body.decode()
+    assert "luis@example.com" not in result.body.decode()
+
+
+def test_ac038_exporting_another_organisers_event_is_refused(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    stranger = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+    _add_guest(db_session, created.id, name="Mia Park", email="mia@example.com", response="yes")
+
+    with pytest.raises(HTTPException) as excinfo:
+        export_rsvps_csv(created.id, stranger, db_session)
+
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
