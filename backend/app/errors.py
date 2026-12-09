@@ -38,3 +38,33 @@ SIGNIN_PASSWORD_REQUIRED = (
     status.HTTP_400_BAD_REQUEST,
     "The password field is invalid: it is required.",
 )
+
+# POST /events (AC-011): the title is present but longer than 120 characters.
+EVENT_TITLE_TOO_LONG = (
+    status.HTTP_400_BAD_REQUEST,
+    "The title field is invalid: it must be at most 120 characters.",
+)
+
+# POST /events (AC-011): the description is present but longer than 2000 characters.
+EVENT_DESCRIPTION_TOO_LONG = (
+    status.HTTP_400_BAD_REQUEST,
+    "The description field is invalid: it must be at most 2000 characters.",
+)
+
+# POST /events (AC-011): the location is present but longer than 200 characters.
+EVENT_LOCATION_TOO_LONG = (
+    status.HTTP_400_BAD_REQUEST,
+    "The location field is invalid: it must be at most 200 characters.",
+)
+
+# POST /events (AC-010): the capacity is present but not a whole number between 1 and 1000.
+EVENT_CAPACITY_INVALID = (
+    status.HTTP_400_BAD_REQUEST,
+    "The capacity field is invalid: it must be a whole number between 1 and 1000.",
+)
+
+# POST /events (AC-011): the date/time, read in the event's timezone, is not in the future.
+EVENT_START_IN_PAST = (
+    status.HTTP_400_BAD_REQUEST,
+    "The date/time field is invalid: it must be in the future.",
+)

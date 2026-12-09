@@ -65,3 +65,39 @@ class SignOutResponse(ApiModel):
     """What POST /auth/signout returns: confirmation that the session is revoked (AC-006)."""
 
     revoked: bool
+
+
+class EventCreateRequest(ApiModel):
+    """What POST /events takes: an event's key details (AC-009, AC-010, AC-011).
+
+    Lengths, the capacity range and the future-start check are refused with a clear,
+    field-naming message by the route's logic, not by field constraints here, so every
+    refusal can share one message shape with the rest of the API (NFR-003).
+    """
+
+    title: str
+    description: str | None = None
+    location: str
+    # Split into date, time and timezone (not one combined timestamp) because the
+    # organiser's "future" is judged in their chosen per-event timezone (AC-009), and the
+    # frontend's date/time inputs are themselves separate fields.
+    date: str
+    time: str
+    timezone: str
+    capacity: int | None = None
+
+
+class EventResponse(ApiModel):
+    """What POST /events returns: the stored event and its unique, hard-to-guess public
+    link (AC-009, NFR-007).
+    """
+
+    id: str
+    title: str
+    description: str | None = None
+    location: str
+    date: str
+    time: str
+    timezone: str
+    capacity: int | None = None
+    public_token: str

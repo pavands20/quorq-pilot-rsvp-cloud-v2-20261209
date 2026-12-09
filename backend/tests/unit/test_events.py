@@ -1,0 +1,154 @@
+"""Unit tests for POST /events's validation and creation logic (US-004).
+
+Exercises the route's validation helpers and database logic directly, without going
+through the HTTP layer (that is the Test Writer's integration tests).
+"""
+
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from app.auth import ORGANISER_ROLE, ensure_user, find_user
+from app.errors import (
+    EVENT_CAPACITY_INVALID,
+    EVENT_DESCRIPTION_TOO_LONG,
+    EVENT_LOCATION_TOO_LONG,
+    EVENT_START_IN_PAST,
+    EVENT_TITLE_TOO_LONG,
+)
+from app.routers.events import create_event, event_starts_in_the_future, validate_event_fields
+from app.schemas import EventCreateRequest
+
+FUTURE_DATE = "2027-06-15"
+FUTURE_TIME = "18:00"
+TIMEZONE = "America/New_York"
+
+
+def _email() -> str:
+    return f"unit-events-{uuid4().hex[:12]}@example.com"
+
+
+def _organiser(db_session: Session):
+    email = _email()
+    ensure_user(db_session, email=email, password="irrelevant-for-this-test", role=ORGANISER_ROLE)
+    db_session.commit()
+    user = find_user(db_session, email)
+    assert user is not None
+    return user
+
+
+def _valid_request(**overrides: object) -> EventCreateRequest:
+    data: dict[str, object] = {
+        "title": "Annual Charity Gala",
+        "description": "A night of fundraising and fun",
+        "location": "123 Main St, Springfield",
+        "date": FUTURE_DATE,
+        "time": FUTURE_TIME,
+        "timezone": TIMEZONE,
+        "capacity": 100,
+    }
+    data.update(overrides)
+    return EventCreateRequest(**data)
+
+
+def test_ac009_a_future_start_in_the_event_timezone_is_accepted() -> None:
+    assert event_starts_in_the_future(FUTURE_DATE, FUTURE_TIME, TIMEZONE) is True
+
+
+def test_ac011_rejects_a_start_time_in_the_past() -> None:
+    past = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%d")
+    assert event_starts_in_the_future(past, "10:00", TIMEZONE) is False
+
+
+def test_ac009_a_different_timezone_can_flip_whether_the_same_clock_time_is_future() -> None:
+    # A date/time that is already past in UTC can still be in the future read in a
+    # timezone far enough west (AC-009): the check must use the event's own timezone.
+    soon = datetime.now(UTC) + timedelta(hours=1)
+    date, time = soon.strftime("%Y-%m-%d"), soon.strftime("%H:%M")
+    assert event_starts_in_the_future(date, time, "Etc/GMT+12") is True
+
+
+def test_ac011_an_unparsable_date_time_or_timezone_is_never_in_the_future() -> None:
+    assert event_starts_in_the_future("not-a-date", FUTURE_TIME, TIMEZONE) is False
+    assert event_starts_in_the_future(FUTURE_DATE, FUTURE_TIME, "Not/A_Zone") is False
+
+
+def test_ac001_valid_fields_pass_validation() -> None:
+    validate_event_fields(_valid_request())
+
+
+def test_ac011_rejects_a_title_longer_than_120_characters() -> None:
+    with pytest.raises(HTTPException) as excinfo:
+        validate_event_fields(_valid_request(title="A" * 121))
+
+    assert excinfo.value.status_code == EVENT_TITLE_TOO_LONG[0]
+
+
+def test_ac011_rejects_a_description_longer_than_2000_characters() -> None:
+    with pytest.raises(HTTPException) as excinfo:
+        validate_event_fields(_valid_request(description="B" * 2001))
+
+    assert excinfo.value.status_code == EVENT_DESCRIPTION_TOO_LONG[0]
+
+
+def test_ac011_rejects_a_location_longer_than_200_characters() -> None:
+    with pytest.raises(HTTPException) as excinfo:
+        validate_event_fields(_valid_request(location="C" * 201))
+
+    assert excinfo.value.status_code == EVENT_LOCATION_TOO_LONG[0]
+
+
+def test_ac010_accepts_a_whole_number_capacity_at_the_bounds() -> None:
+    validate_event_fields(_valid_request(capacity=1))
+    validate_event_fields(_valid_request(capacity=1000))
+
+
+def test_ac010_rejects_a_capacity_below_the_minimum() -> None:
+    with pytest.raises(HTTPException) as excinfo:
+        validate_event_fields(_valid_request(capacity=0))
+
+    assert excinfo.value.status_code == EVENT_CAPACITY_INVALID[0]
+
+
+def test_ac010_rejects_a_capacity_above_the_maximum() -> None:
+    with pytest.raises(HTTPException) as excinfo:
+        validate_event_fields(_valid_request(capacity=1001))
+
+    assert excinfo.value.status_code == EVENT_CAPACITY_INVALID[0]
+
+
+def test_ac011_an_empty_capacity_is_accepted_as_unlimited() -> None:
+    validate_event_fields(_valid_request(capacity=None))
+
+
+def test_ac009_creating_an_event_assigns_a_public_link(db_session: Session) -> None:
+    organiser = _organiser(db_session)
+
+    result = create_event(_valid_request(), organiser, db_session)
+
+    assert result.public_token
+    assert result.title == "Annual Charity Gala"
+    assert result.capacity == 100
+
+
+def test_ac009_two_events_with_identical_details_get_different_public_links(
+    db_session: Session,
+) -> None:
+    organiser = _organiser(db_session)
+
+    first = create_event(_valid_request(title="Book Club Meeting"), organiser, db_session)
+    second = create_event(_valid_request(title="Book Club Meeting"), organiser, db_session)
+
+    assert first.public_token != second.public_token
+
+
+def test_ac011_creating_an_event_with_a_past_start_is_refused(db_session: Session) -> None:
+    organiser = _organiser(db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        create_event(_valid_request(date="2020-01-01", time="10:00"), organiser, db_session)
+
+    assert excinfo.value.status_code == EVENT_START_IN_PAST[0]

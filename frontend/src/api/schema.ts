@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Event */
+        post: operations["create_event_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -121,6 +138,55 @@ export interface components {
             email: string;
             /** Role */
             role: string;
+        };
+        /**
+         * EventCreateRequest
+         * @description What POST /events takes: an event's key details (AC-009, AC-010, AC-011).
+         *
+         *     Lengths, the capacity range and the future-start check are refused with a clear,
+         *     field-naming message by the route's logic, not by field constraints here, so every
+         *     refusal can share one message shape with the rest of the API (NFR-003).
+         */
+        EventCreateRequest: {
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /** Location */
+            location: string;
+            /** Date */
+            date: string;
+            /** Time */
+            time: string;
+            /** Timezone */
+            timezone: string;
+            /** Capacity */
+            capacity?: number | null;
+        };
+        /**
+         * EventResponse
+         * @description What POST /events returns: the stored event and its unique, hard-to-guess public
+         *     link (AC-009, NFR-007).
+         */
+        EventResponse: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /** Location */
+            location: string;
+            /** Date */
+            date: string;
+            /** Time */
+            time: string;
+            /** Timezone */
+            timezone: string;
+            /** Capacity */
+            capacity?: number | null;
+            /** Publictoken */
+            publicToken: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -367,6 +433,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignOutResponse"];
+                };
+            };
+        };
+    };
+    create_event_events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventResponse"];
+                };
+            };
+            /** @description The date/time field is invalid: it must be in the future. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

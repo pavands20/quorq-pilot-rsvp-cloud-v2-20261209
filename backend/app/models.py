@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String
+from sqlalchemy import DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -33,3 +33,29 @@ class AuthSession(Base):
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Event(Base):
+    """An organiser's event (US-004): its key details plus the unique, hard-to-guess
+    public token that is the only thing protecting its public page (NFR-007).
+
+    date, time and timezone are kept as the organiser submitted them (not combined into
+    one UTC timestamp) so the event page can keep showing the organiser's own local time
+    verbatim; the future-start check (AC-009, AC-011) combines them with `zoneinfo` only
+    to compare against "now".
+    """
+
+    __tablename__ = "events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    organiser_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    location: Mapped[str] = mapped_column(String(200), nullable=False)
+    date: Mapped[str] = mapped_column(String(10), nullable=False)
+    time: Mapped[str] = mapped_column(String(5), nullable=False)
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False)
+    capacity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Long, random and unrelated to the event's id or creation order (AC-009, NFR-007,
+    # TC-032): generated with secrets.token_urlsafe, never derived from anything above.
+    public_token: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
