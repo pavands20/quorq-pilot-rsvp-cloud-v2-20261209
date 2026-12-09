@@ -77,6 +77,13 @@ EVENT_NOT_FOUND = (
     "Event not found.",
 )
 
+# PATCH /events/{id}/rsvp-status (AC-032): reopening is refused once the event's
+# start time, read in its own timezone, has already passed.
+EVENT_RSVP_REOPEN_AFTER_START = (
+    status.HTTP_400_BAD_REQUEST,
+    "RSVPs cannot be reopened: this event's start time has already passed.",
+)
+
 # GET /public/events/{token} (AC-021): no event has this public token.
 PUBLIC_EVENT_NOT_FOUND = (
     status.HTTP_404_NOT_FOUND,

@@ -142,6 +142,33 @@ export interface paths {
         patch: operations["update_event_events__event_id__patch"];
         trace?: never;
     };
+    "/events/{event_id}/rsvp-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set Rsvp Status
+         * @description Closes or reopens RSVPs for the caller's own event (AC-031, AC-032), scoped to
+         *     the caller's own event the same way every other `/events/{id}` route is
+         *     (`_owned_event`): an event owned by another organiser is invisible, so it can
+         *     never be reached to toggle (AC-031, AC-032 "non-owner" cases).
+         *
+         *     Closing is always allowed (AC-031). Reopening is refused once the event's start
+         *     time, read in its own timezone, has already passed (AC-032): a closed event past
+         *     its start stays closed forever.
+         */
+        patch: operations["set_rsvp_status_events__event_id__rsvp_status_patch"];
+        trace?: never;
+    };
     "/public/events/{token}": {
         parameters: {
             query?: never;
@@ -334,6 +361,30 @@ export interface components {
             time: string;
             /** Timezone */
             timezone: string;
+            /** Isopen */
+            isOpen: boolean;
+        };
+        /**
+         * RsvpStatusRequest
+         * @description What PATCH /events/{id}/rsvp-status takes: the RSVP state the organiser wants
+         *     the event to be in (AC-031, AC-032).
+         */
+        RsvpStatusRequest: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "closed";
+        };
+        /**
+         * RsvpStatusResponse
+         * @description What PATCH /events/{id}/rsvp-status returns: the event and whether it now
+         *     accepts RSVPs (AC-031, AC-032), the same flag the public page reads (AC-020's
+         *     sibling `is_open` on PublicEventResponse).
+         */
+        RsvpStatusResponse: {
+            /** Id */
+            id: string;
             /** Isopen */
             isOpen: boolean;
         };
@@ -728,6 +779,55 @@ export interface operations {
                 };
             };
             /** @description The date/time field is invalid: it must be in the future. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Event not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_rsvp_status_events__event_id__rsvp_status_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RsvpStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RsvpStatusResponse"];
+                };
+            };
+            /** @description RSVPs cannot be reopened: this event's start time has already passed. */
             400: {
                 headers: {
                     [name: string]: unknown;

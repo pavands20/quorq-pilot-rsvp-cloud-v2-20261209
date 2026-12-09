@@ -187,6 +187,16 @@ export default function Screen() {
               </Table>
             </div>
 
+            {!event.isOpen ? (
+              <p
+                role="status"
+                className="mt-5 flex items-center gap-2 px-3 py-2 text-[15px] font-semibold"
+                style={{ border: rule2, color: accent }}
+              >
+                <X size={14} aria-hidden="true" /> RSVPs are closed
+              </p>
+            ) : null}
+
             {event.description ? (
               <>
                 <h3

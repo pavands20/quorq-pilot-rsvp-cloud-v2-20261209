@@ -17,6 +17,7 @@ from app.errors import (
     EVENT_DESCRIPTION_TOO_LONG,
     EVENT_LOCATION_TOO_LONG,
     EVENT_NOT_FOUND,
+    EVENT_RSVP_REOPEN_AFTER_START,
     EVENT_START_IN_PAST,
     EVENT_TITLE_TOO_LONG,
     PUBLIC_EVENT_NOT_FOUND,
@@ -29,10 +30,11 @@ from app.routers.events import (
     get_event,
     get_public_event,
     list_events,
+    set_rsvp_status,
     update_event,
     validate_event_fields,
 )
-from app.schemas import EventCreateRequest, EventUpdateRequest
+from app.schemas import EventCreateRequest, EventUpdateRequest, RsvpStatusRequest
 
 FUTURE_DATE = "2027-06-15"
 FUTURE_TIME = "18:00"
@@ -426,3 +428,83 @@ def test_ac021_public_lookup_of_an_unknown_token_is_refused(db_session: Session)
         get_public_event("no-such-token", db_session)
 
     assert excinfo.value.status_code == PUBLIC_EVENT_NOT_FOUND[0]
+
+
+def test_ac031_closing_an_open_event_marks_it_closed(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    result = set_rsvp_status(created.id, RsvpStatusRequest(status="closed"), owner, db_session)
+
+    assert result.is_open is False
+    public = get_public_event(created.public_token, db_session)
+    assert public.is_open is False
+
+
+def test_ac031_closing_another_organisers_event_is_refused(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    stranger = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        set_rsvp_status(created.id, RsvpStatusRequest(status="closed"), stranger, db_session)
+
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+    public = get_public_event(created.public_token, db_session)
+    assert public.is_open is True
+
+
+def test_ac032_reopening_a_future_closed_event_lets_guests_answer_again(
+    db_session: Session,
+) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+    set_rsvp_status(created.id, RsvpStatusRequest(status="closed"), owner, db_session)
+
+    result = set_rsvp_status(created.id, RsvpStatusRequest(status="open"), owner, db_session)
+
+    assert result.is_open is True
+    public = get_public_event(created.public_token, db_session)
+    assert public.is_open is True
+
+
+def test_ac032_reopening_is_refused_once_the_start_time_has_passed(
+    db_session: Session,
+) -> None:
+    owner = _organiser(db_session)
+    past = Event(
+        id=str(uuid4()),
+        organiser_id=owner.id,
+        title="Already Happened",
+        description=None,
+        location="Park",
+        date="2020-01-10",
+        time="10:00",
+        timezone=TIMEZONE,
+        capacity=None,
+        public_token=str(uuid4()),
+        is_rsvp_open=False,
+    )
+    db_session.add(past)
+    db_session.commit()
+
+    with pytest.raises(HTTPException) as excinfo:
+        set_rsvp_status(past.id, RsvpStatusRequest(status="open"), owner, db_session)
+
+    assert excinfo.value.status_code == EVENT_RSVP_REOPEN_AFTER_START[0]
+    public = get_public_event(past.public_token, db_session)
+    assert public.is_open is False
+
+
+def test_ac032_reopening_another_organisers_event_is_refused(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    stranger = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+    set_rsvp_status(created.id, RsvpStatusRequest(status="closed"), owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        set_rsvp_status(created.id, RsvpStatusRequest(status="open"), stranger, db_session)
+
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+    public = get_public_event(created.public_token, db_session)
+    assert public.is_open is False

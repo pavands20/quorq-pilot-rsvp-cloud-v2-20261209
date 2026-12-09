@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -59,6 +59,9 @@ class Event(Base):
     # Long, random and unrelated to the event's id or creation order (AC-009, NFR-007,
     # TC-032): generated with secrets.token_urlsafe, never derived from anything above.
     public_token: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    # Whether the event currently accepts RSVPs (US-012): the organiser toggles this
+    # manually with PATCH /events/{id}/rsvp-status; new events start open.
+    is_rsvp_open: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     # Deleting an event permanently removes every RSVP and its guest personal data
     # (US-006, AC-015): cascade="all, delete-orphan" has SQLAlchemy delete the rows

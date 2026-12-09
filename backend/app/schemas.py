@@ -5,6 +5,8 @@ generated route returns until it has been implemented. Every model is an ApiMode
 so its JSON uses camelCase names (app/api_model.py).
 """
 
+from typing import Literal
+
 from app.api_model import ApiModel
 
 
@@ -133,6 +135,24 @@ class PublicEventResponse(ApiModel):
     timezone: str
     # Whether the organiser is still accepting RSVPs (FR-8): guests see this instead
     # of any count, so the page can explain a closed event without naming anyone.
+    is_open: bool
+
+
+class RsvpStatusRequest(ApiModel):
+    """What PATCH /events/{id}/rsvp-status takes: the RSVP state the organiser wants
+    the event to be in (AC-031, AC-032).
+    """
+
+    status: Literal["open", "closed"]
+
+
+class RsvpStatusResponse(ApiModel):
+    """What PATCH /events/{id}/rsvp-status returns: the event and whether it now
+    accepts RSVPs (AC-031, AC-032), the same flag the public page reads (AC-020's
+    sibling `is_open` on PublicEventResponse).
+    """
+
+    id: str
     is_open: bool
 
 

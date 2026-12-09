@@ -136,7 +136,36 @@ export default function Screen() {
   const [deleted, setDeleted] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState("");
   const [notice, setNotice] = React.useState("");
+  const [rsvpBusy, setRsvpBusy] = React.useState(false);
+  const [rsvpError, setRsvpError] = React.useState("");
   const cancelRef = React.useRef(null);
+
+  // Closes or reopens RSVPs through the generated client (AC-031, AC-032); reopening
+  // after the event's start time is refused by the API and shown instead of flipping.
+  async function toggleRsvpStatus() {
+    setRsvpBusy(true);
+    setRsvpError("");
+    const nextStatus = open ? "closed" : "open";
+    const { data, error } = await api.PATCH("/events/{event_id}/rsvp-status", {
+      params: { path: { event_id: eventId } },
+      body: { status: nextStatus },
+    });
+    setRsvpBusy(false);
+    if (error) {
+      setRsvpError(
+        typeof error === "object" && typeof error.detail === "string"
+          ? error.detail
+          : "RSVPs could not be updated.",
+      );
+      return;
+    }
+    setOpen(data.isOpen);
+    setNotice(
+      data.isOpen
+        ? "RSVPs reopened. Guests can answer again."
+        : "RSVPs closed. The guest page stopped accepting answers.",
+    );
+  }
 
   // Deletes the event through the generated client (AC-015); another organiser's
   // event is refused by the API (AC-016) and its message is shown instead of closing.
@@ -434,19 +463,18 @@ export default function Screen() {
                   </p>
                 </div>
                 <div>
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setOpen(!open);
-                      setNotice(
-                        open
-                          ? "RSVPs closed. The guest page stopped accepting answers."
-                          : "RSVPs reopened. Guests can answer again.",
-                      );
-                    }}
-                  >
+                  <Button variant="secondary" disabled={rsvpBusy} onClick={toggleRsvpStatus}>
                     {open ? "Close RSVPs" : "Reopen RSVPs"}
                   </Button>
+                  {rsvpError ? (
+                    <p
+                      role="alert"
+                      className="mt-2 flex items-center gap-2 text-sm"
+                      style={{ color: brand.accentColor }}
+                    >
+                      <AlertCircle size={14} aria-hidden="true" /> {rsvpError}
+                    </p>
+                  ) : null}
                 </div>
               </section>
             </div>

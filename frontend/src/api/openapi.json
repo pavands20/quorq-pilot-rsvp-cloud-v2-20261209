@@ -424,6 +424,70 @@
         }
       }
     },
+    "/events/{event_id}/rsvp-status": {
+      "patch": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Set Rsvp Status",
+        "description": "Closes or reopens RSVPs for the caller's own event (AC-031, AC-032), scoped to\nthe caller's own event the same way every other `/events/{id}` route is\n(`_owned_event`): an event owned by another organiser is invisible, so it can\nnever be reached to toggle (AC-031, AC-032 \"non-owner\" cases).\n\nClosing is always allowed (AC-031). Reopening is refused once the event's start\ntime, read in its own timezone, has already passed (AC-032): a closed event past\nits start stays closed forever.",
+        "operationId": "set_rsvp_status_events__event_id__rsvp_status_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RsvpStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RsvpStatusResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found."
+          },
+          "400": {
+            "description": "RSVPs cannot be reopened: this event's start time has already passed."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/public/events/{token}": {
       "get": {
         "tags": [
@@ -867,6 +931,43 @@
         ],
         "title": "PublicEventResponse",
         "description": "What GET /public/events/{token} returns: everything a guest needs to read the\nevent and decide whether to RSVP, with the date and time shown in the event's own\ntimezone (AC-019) and nothing about who else has responded (AC-020)."
+      },
+      "RsvpStatusRequest": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "RsvpStatusRequest",
+        "description": "What PATCH /events/{id}/rsvp-status takes: the RSVP state the organiser wants\nthe event to be in (AC-031, AC-032)."
+      },
+      "RsvpStatusResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "isOpen": {
+            "type": "boolean",
+            "title": "Isopen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "isOpen"
+        ],
+        "title": "RsvpStatusResponse",
+        "description": "What PATCH /events/{id}/rsvp-status returns: the event and whether it now\naccepts RSVPs (AC-031, AC-032), the same flag the public page reads (AC-020's\nsibling `is_open` on PublicEventResponse)."
       },
       "SignInRequest": {
         "properties": {

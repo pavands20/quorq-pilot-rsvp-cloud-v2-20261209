@@ -5,9 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import Screen from "./EventDetail";
 
 const mockDelete = vi.fn();
+const mockPatch = vi.fn();
 vi.mock("@/api/client", () => ({
   api: {
     DELETE: (...args: unknown[]) => mockDelete(...args),
+    PATCH: (...args: unknown[]) => mockPatch(...args),
   },
 }));
 
@@ -23,6 +25,7 @@ function renderScreen(initialPath = "/event-detail?id=evt_8812") {
 
 afterEach(() => {
   mockDelete.mockReset();
+  mockPatch.mockReset();
 });
 
 describe("EventDetail screen", () => {
@@ -66,5 +69,72 @@ describe("EventDetail screen", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Event not found.");
     expect(screen.queryByText("Event deleted")).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("[AC-031] closes RSVPs and shows the closed message on the public page", async () => {
+    mockPatch.mockResolvedValue({
+      data: { id: "evt_8812", isOpen: false },
+      error: undefined,
+      response: { status: 200 },
+    });
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: /Close RSVPs/ }));
+
+    await waitFor(() => expect(screen.getByText("RSVPs are closed")).toBeInTheDocument());
+    expect(mockPatch).toHaveBeenCalledWith("/events/{event_id}/rsvp-status", {
+      params: { path: { event_id: "evt_8812" } },
+      body: { status: "closed" },
+    });
+    expect(screen.getByText(/No new or changed answers are accepted/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Reopen RSVPs/ })).toBeInTheDocument();
+  });
+
+  it("[AC-032] reopens RSVPs once the start time has not passed", async () => {
+    mockPatch.mockResolvedValue({
+      data: { id: "evt_8812", isOpen: false },
+      error: undefined,
+      response: { status: 200 },
+    });
+    renderScreen();
+    fireEvent.click(screen.getByRole("button", { name: /Close RSVPs/ }));
+    await waitFor(() => expect(screen.getByText("RSVPs are closed")).toBeInTheDocument());
+
+    mockPatch.mockResolvedValue({
+      data: { id: "evt_8812", isOpen: true },
+      error: undefined,
+      response: { status: 200 },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Reopen RSVPs/ }));
+
+    await waitFor(() => expect(screen.getByText("Open for answers")).toBeInTheDocument());
+    expect(mockPatch).toHaveBeenLastCalledWith("/events/{event_id}/rsvp-status", {
+      params: { path: { event_id: "evt_8812" } },
+      body: { status: "open" },
+    });
+    expect(screen.getByText("RSVPs reopened. Guests can answer again.")).toBeInTheDocument();
+  });
+
+  it("[AC-032] shows the error and keeps the status unchanged when reopening is refused", async () => {
+    mockPatch.mockResolvedValue({
+      data: { id: "evt_8812", isOpen: false },
+      error: undefined,
+      response: { status: 200 },
+    });
+    renderScreen();
+    fireEvent.click(screen.getByRole("button", { name: /Close RSVPs/ }));
+    await waitFor(() => expect(screen.getByText("RSVPs are closed")).toBeInTheDocument());
+
+    mockPatch.mockResolvedValue({
+      data: undefined,
+      error: { detail: "RSVPs cannot be reopened: this event's start time has already passed." },
+      response: { status: 400 },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Reopen RSVPs/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "RSVPs cannot be reopened: this event's start time has already passed.",
+    );
+    expect(screen.getByText("RSVPs are closed")).toBeInTheDocument();
   });
 });

@@ -22,6 +22,7 @@ from app.errors import (
     EVENT_DESCRIPTION_TOO_LONG,
     EVENT_LOCATION_TOO_LONG,
     EVENT_NOT_FOUND,
+    EVENT_RSVP_REOPEN_AFTER_START,
     EVENT_START_IN_PAST,
     EVENT_TITLE_TOO_LONG,
     PUBLIC_EVENT_NOT_FOUND,
@@ -33,6 +34,8 @@ from app.schemas import (
     EventSummary,
     EventUpdateRequest,
     PublicEventResponse,
+    RsvpStatusRequest,
+    RsvpStatusResponse,
 )
 
 
@@ -143,6 +146,7 @@ def create_event(
         timezone=body.timezone,
         capacity=body.capacity,
         public_token=_unique_public_token(session),
+        is_rsvp_open=True,
     )
     session.add(event)
     session.commit()
@@ -262,6 +266,39 @@ def update_event(
     return EventResponse.model_validate(event)
 
 
+@router.patch(
+    "/{event_id}/rsvp-status",
+    responses={
+        EVENT_NOT_FOUND[0]: {"description": EVENT_NOT_FOUND[1]},
+        EVENT_RSVP_REOPEN_AFTER_START[0]: {"description": EVENT_RSVP_REOPEN_AFTER_START[1]},
+    },
+)
+def set_rsvp_status(
+    event_id: str,
+    body: RsvpStatusRequest,
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[Session, Depends(get_db)],
+) -> RsvpStatusResponse:
+    """Closes or reopens RSVPs for the caller's own event (AC-031, AC-032), scoped to
+    the caller's own event the same way every other `/events/{id}` route is
+    (`_owned_event`): an event owned by another organiser is invisible, so it can
+    never be reached to toggle (AC-031, AC-032 "non-owner" cases).
+
+    Closing is always allowed (AC-031). Reopening is refused once the event's start
+    time, read in its own timezone, has already passed (AC-032): a closed event past
+    its start stays closed forever.
+    """
+    event = _owned_event(session, user, event_id)
+    if body.status == "open":
+        if not event_starts_in_the_future(event.date, event.time, event.timezone):
+            raise HTTPException(*EVENT_RSVP_REOPEN_AFTER_START)
+        event.is_rsvp_open = True
+    else:
+        event.is_rsvp_open = False
+    session.commit()
+    return RsvpStatusResponse(id=event.id, is_open=event.is_rsvp_open)
+
+
 @router.delete(
     "/{event_id}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -314,5 +351,5 @@ def get_public_event(
         date=event.date,
         time=event.time,
         timezone=event.timezone,
-        is_open=True,
+        is_open=event.is_rsvp_open,
     )
