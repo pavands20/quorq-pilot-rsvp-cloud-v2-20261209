@@ -247,3 +247,52 @@ def test_ac025_rejects_an_invalid_email_format(db_session: Session) -> None:
 def test_ac025_rejects_a_missing_response() -> None:
     with pytest.raises(ValidationError):
         RsvpRequest(name="Kevin Lee", email="kevin.lee@example.com")
+
+
+def test_ac026_resubmitting_with_the_same_email_updates_name_response_and_extras(
+    db_session: Session,
+) -> None:
+    created, _owner = _event(db_session)
+    email = "alice.wong@example.com"
+
+    first = submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Alice Wong", email=email, response="yes", extra_guests=2),
+        db_session,
+    )
+    second = submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Alice W.", email=email, response="maybe", extra_guests=0),
+        db_session,
+    )
+
+    assert second.id == first.id
+    assert second.name == "Alice W."
+    assert second.response == "maybe"
+    assert second.extra_guests == 0
+    rows = db_session.scalars(
+        select(Rsvp).where(Rsvp.event_id == created.id, Rsvp.email == email)
+    ).all()
+    assert len(rows) == 1
+
+
+def test_ac027_a_previously_unused_email_creates_a_separate_entry(
+    db_session: Session,
+) -> None:
+    created, _owner = _event(db_session)
+
+    submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Alice Wong", email="alice@example.com", response="yes", extra_guests=2),
+        db_session,
+    )
+    submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Bob Lee", email="bob@example.com", response="yes", extra_guests=1),
+        db_session,
+    )
+
+    rows = db_session.scalars(select(Rsvp).where(Rsvp.event_id == created.id)).all()
+    assert len(rows) == 2
+    emails = {row.email for row in rows}
+    assert emails == {"alice@example.com", "bob@example.com"}
