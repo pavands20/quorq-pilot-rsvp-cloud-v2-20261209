@@ -194,6 +194,35 @@
       }
     },
     "/events": {
+      "get": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "List Events",
+        "description": "The signed-in organiser's own events, upcoming first then past, each with its\nYes/No/Maybe counts (AC-017): never another organiser's events (AC-018, NFR-009).\n\nUpcoming events are ordered soonest first; past events follow, most recently\nhappened first. An empty list is a normal, successful result, not an error.",
+        "operationId": "list_events_events_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EventSummary"
+                  },
+                  "type": "array",
+                  "title": "Response List Events Events Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "Events"
@@ -240,6 +269,269 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/events/{event_id}": {
+      "get": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Get Event",
+        "operationId": "get_event_events__event_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Update Event",
+        "description": "Applies the same validation rules as creation (AC-012) to any field sent, scoped\nto the caller's own event (AC-013): an event owned by another organiser is\ninvisible, so it can never be reached to edit.\n\nValidates the merge of the sent fields with the event's current ones (not the\nsent fields alone): a field left out keeps its existing, already-valid value, so\nonly what actually changes needs to pass.",
+        "operationId": "update_event_events__event_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The date/time field is invalid: it must be in the future."
+          },
+          "404": {
+            "description": "Event not found."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Delete Event",
+        "operationId": "delete_event_events__event_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Event not found."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/events/{event_id}/rsvp-status": {
+      "patch": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Set Rsvp Status",
+        "description": "Closes or reopens RSVPs for the caller's own event (AC-031, AC-032), scoped to\nthe caller's own event the same way every other `/events/{id}` route is\n(`_owned_event`): an event owned by another organiser is invisible, so it can\nnever be reached to toggle (AC-031, AC-032 \"non-owner\" cases).\n\nClosing is always allowed (AC-031). Reopening is refused once the event's start\ntime, read in its own timezone, has already passed (AC-032): a closed event past\nits start stays closed forever.",
+        "operationId": "set_rsvp_status_events__event_id__rsvp_status_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RsvpStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RsvpStatusResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found."
+          },
+          "400": {
+            "description": "RSVPs cannot be reopened: this event's start time has already passed."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/public/events/{token}": {
+      "get": {
+        "tags": [
+          "Public Events"
+        ],
+        "summary": "Get Public Event",
+        "description": "GET /public/events/{token} (AC-019, AC-020, AC-021): a guest's view of an event.\n\nLooked up by its public token only, never its id, and open to anyone (no\nsign-in, AC-019). date and time are already kept exactly as the organiser\nentered them in the event's own timezone (never converted to UTC), so they are\nreturned verbatim (AC-019). Nothing about RSVPs (counts, names, emails) is ever\nread or exposed here (AC-020, NFR-008). An unknown token gets the same\nnot-found message as any other lookup failure (AC-021).",
+        "operationId": "get_public_event_public_events__token__get",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicEventResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This event could not be found."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/health": {
@@ -413,6 +705,139 @@
         "title": "EventResponse",
         "description": "What POST /events returns: the stored event and its unique, hard-to-guess public\nlink (AC-009, NFR-007)."
       },
+      "EventSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "time": {
+            "type": "string",
+            "title": "Time"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "yesCount": {
+            "type": "integer",
+            "title": "Yescount"
+          },
+          "noCount": {
+            "type": "integer",
+            "title": "Nocount"
+          },
+          "maybeCount": {
+            "type": "integer",
+            "title": "Maybecount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "date",
+          "time",
+          "timezone",
+          "yesCount",
+          "noCount",
+          "maybeCount"
+        ],
+        "title": "EventSummary",
+        "description": "One entry of GET /events: an owned event's date, title and its Yes/No/Maybe\nresponse counts (AC-017), listed upcoming first then past (AC-018 keeps this to\nonly the signed-in organiser's own events)."
+      },
+      "EventUpdateRequest": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity"
+          }
+        },
+        "type": "object",
+        "title": "EventUpdateRequest",
+        "description": "What PATCH /events/{id} takes: any subset of an event's fields to change\n(AC-012). Every field is optional here (unlike EventCreateRequest): only the\nfields the organiser actually sends are changed, everything else on the event\nstays as it was. The same validation rules as creation apply to any field sent."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -456,6 +881,93 @@
           "token"
         ],
         "title": "LoginResponse"
+      },
+      "PublicEventResponse": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "time": {
+            "type": "string",
+            "title": "Time"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "isOpen": {
+            "type": "boolean",
+            "title": "Isopen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "location",
+          "date",
+          "time",
+          "timezone",
+          "isOpen"
+        ],
+        "title": "PublicEventResponse",
+        "description": "What GET /public/events/{token} returns: everything a guest needs to read the\nevent and decide whether to RSVP, with the date and time shown in the event's own\ntimezone (AC-019) and nothing about who else has responded (AC-020)."
+      },
+      "RsvpStatusRequest": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "RsvpStatusRequest",
+        "description": "What PATCH /events/{id}/rsvp-status takes: the RSVP state the organiser wants\nthe event to be in (AC-031, AC-032)."
+      },
+      "RsvpStatusResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "isOpen": {
+            "type": "boolean",
+            "title": "Isopen"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "isOpen"
+        ],
+        "title": "RsvpStatusResponse",
+        "description": "What PATCH /events/{id}/rsvp-status returns: the event and whether it now\naccepts RSVPs (AC-031, AC-032), the same flag the public page reads (AC-020's\nsibling `is_open` on PublicEventResponse)."
       },
       "SignInRequest": {
         "properties": {

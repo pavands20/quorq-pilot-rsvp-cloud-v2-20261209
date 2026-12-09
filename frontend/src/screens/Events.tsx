@@ -1,163 +1,73 @@
 // @ts-nocheck -- generated from the approved design under its JS runtime contract; not hand-written TypeScript.
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import React from "react";
+import { DateTime } from "luxon";
 
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
-import { useNavigate } from "@/lib/navigate";
+import { useNavigate, toPath } from "@/lib/navigate";
 import { api } from "@/api/client";
 import { clearSessionToken } from "@/lib/api";
+import { useNavigate as useRouterNavigate } from "react-router-dom";
 
 const { Button, Input, Label, Table, THead, TBody, TR, TH, TD, Tabs, Stat, Empty } = UI;
 
 const { Search, Bell, Filter } = Icons;
 
-// My Events: the organiser's own events, upcoming first, with Yes/No/Maybe counts.
+// My Events: the organiser's own events, upcoming first, with Yes/No/Maybe counts
+// (AC-017), fetched through the generated client so only the signed-in organiser's
+// own events ever appear (AC-018, NFR-009).
 const CLUB = "Southwark Harriers";
 const ORGANISER_EMAIL = "mara.ostergaard@southwarkharriers.org";
-const NOW = Date.parse("2026-12-09T11:30:00Z");
 
-const EVENTS = [
-  {
-    id: "ev_q7Xk2",
-    title: "Beginners' 5k intro run",
-    location: "Dulwich Park, café entrance",
-    start_at: "2026-12-13T09:30:00Z",
-    dateLabel: "Sun 13 Dec 2026",
-    timeLabel: "09:30",
-    tzLabel: "GMT",
-    capacity: 25,
-    rsvps_closed: false,
-    yes: 19,
-    no: 1,
-    maybe: 5,
-    extras: 2,
-  },
-  {
-    id: "ev_m4Tz9",
-    title: "Tuesday track: 400m reps",
-    location: "Ladywell Arena, Lewisham",
-    start_at: "2026-12-15T19:00:00Z",
-    dateLabel: "Tue 15 Dec 2026",
-    timeLabel: "19:00",
-    tzLabel: "GMT",
-    capacity: 40,
-    rsvps_closed: false,
-    yes: 27,
-    no: 4,
-    maybe: 6,
-    extras: 0,
-  },
-  {
-    id: "ev_b9Lp3",
-    title: "Committee meeting: 2027 race calendar",
-    location: "Rose & Crown, back room",
-    start_at: "2026-12-16T18:30:00Z",
-    dateLabel: "Wed 16 Dec 2026",
-    timeLabel: "18:30",
-    tzLabel: "GMT",
-    capacity: 12,
-    rsvps_closed: true,
-    yes: 9,
-    no: 2,
-    maybe: 0,
-    extras: 0,
-  },
-  {
-    id: "ev_d2Vn8",
-    title: "Club Christmas dinner",
-    location: "The Gipsy Hill Tavern, upstairs",
-    start_at: "2026-12-19T19:30:00Z",
-    dateLabel: "Sat 19 Dec 2026",
-    timeLabel: "19:30",
-    tzLabel: "GMT",
-    capacity: 60,
-    rsvps_closed: false,
-    yes: 48,
-    no: 6,
-    maybe: 3,
-    extras: 12,
-  },
-  {
-    id: "ev_k5Rw1",
-    title: "New Year's Day parkrun meetup",
-    location: "Peckham Rye Common, bandstand",
-    start_at: "2027-01-01T08:45:00Z",
-    dateLabel: "Fri 1 Jan 2027",
-    timeLabel: "08:45",
-    tzLabel: "GMT",
+// An EventSummary row from GET /events, reshaped into what this screen renders: a
+// readable date/time in the event's own timezone and a sortable instant.
+function toRow(summary) {
+  const start = DateTime.fromISO(`${summary.date}T${summary.time}`, {
+    zone: summary.timezone,
+  });
+  return {
+    id: summary.id,
+    title: summary.title,
+    location: "",
+    start_at: start.isValid ? start.toUTC().toISO() : `${summary.date}T${summary.time}:00Z`,
+    dateLabel: start.isValid ? start.toFormat("ccc d LLL yyyy") : summary.date,
+    timeLabel: start.isValid ? start.toFormat("HH:mm") : summary.time,
+    tzLabel: start.isValid ? (start.offsetNameShort ?? summary.timezone) : summary.timezone,
     capacity: null,
     rsvps_closed: false,
-    yes: 12,
-    no: 0,
-    maybe: 9,
-    extras: 4,
-  },
-  {
-    id: "ev_t3Yh6",
-    title: "Winter handicap, race 3",
-    location: "Hilly Fields, top gate",
-    start_at: "2026-12-06T10:00:00Z",
-    dateLabel: "Sun 6 Dec 2026",
-    timeLabel: "10:00",
-    tzLabel: "GMT",
-    capacity: 50,
-    rsvps_closed: false,
-    yes: 41,
-    no: 7,
-    maybe: 2,
-    extras: 3,
-  },
-  {
-    id: "ev_z8Cq4",
-    title: "Kit collection evening",
-    location: "Clubhouse, Brockley Road",
-    start_at: "2026-11-27T18:00:00Z",
-    dateLabel: "Thu 27 Nov 2026",
-    timeLabel: "18:00",
-    tzLabel: "GMT",
-    capacity: null,
-    rsvps_closed: true,
-    yes: 33,
-    no: 5,
-    maybe: 11,
+    yes: summary.yes_count,
+    no: summary.no_count,
+    maybe: summary.maybe_count,
     extras: 0,
-  },
-  {
-    id: "ev_r6Jd5",
-    title: "Autumn awards night",
-    location: "Bell Green Social Club",
-    start_at: "2026-11-14T19:00:00Z",
-    dateLabel: "Sat 14 Nov 2026",
-    timeLabel: "19:00",
-    tzLabel: "GMT",
-    capacity: 90,
-    rsvps_closed: false,
-    yes: 76,
-    no: 9,
-    maybe: 4,
-    extras: 10,
-  },
-];
+  };
+}
 
 export default function Screen() {
   const navigate = useNavigate();
+  const routerNavigate = useRouterNavigate();
+  // Opens the Event Form in edit mode for this row's own event (AC-012); a route
+  // param keeps this a plain link rather than a new navigation convention.
+  const editEvent = (row) =>
+    routerNavigate(`${toPath("event-form")}?id=${encodeURIComponent(row.id)}`);
+  const openEvent = (row) =>
+    routerNavigate(`${toPath("event-detail")}?id=${encodeURIComponent(row.id)}`);
   const ink = brand.primaryColor;
   const grey = brand.neutralColor;
   const accent = brand.accentColor;
   const hair = "rgba(17,17,17,0.16)";
 
-  const [events, setEvents] = React.useState(EVENTS);
+  const [events, setEvents] = React.useState([]);
   const [tab, setTab] = React.useState("upcoming");
   const [query, setQuery] = React.useState("");
   const [confirmId, setConfirmId] = React.useState(null);
+  const [deletingId, setDeletingId] = React.useState(null);
+  const [deleteError, setDeleteError] = React.useState(null);
   const [notice, setNotice] = React.useState(null);
-  const [loadState, setLoadState] = React.useState("ready"); // ready | loading | stale
-  const [synced, setSynced] = React.useState("4 min ago");
+  const [loadState, setLoadState] = React.useState("loading"); // loading | ready | stale
+  const [synced, setSynced] = React.useState("");
   const [signingOut, setSigningOut] = React.useState(false);
-  const attempts = React.useRef(0);
-  const timer = React.useRef(null);
   const confirmRef = React.useRef(null);
 
   async function signOut() {
@@ -169,24 +79,30 @@ export default function Screen() {
     navigate("sign-in");
   }
 
-  React.useEffect(() => () => clearTimeout(timer.current), []);
   React.useEffect(() => {
     if (confirmId && confirmRef.current) confirmRef.current.focus();
   }, [confirmId]);
 
-  function reload() {
-    attempts.current += 1;
-    const fails = attempts.current === 2;
+  // Loads the signed-in organiser's own events (AC-017, AC-018): never another
+  // organiser's, since the API itself scopes the list to the caller.
+  async function reload() {
     setLoadState("loading");
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      setLoadState(fails ? "stale" : "ready");
-      if (!fails) setSynced("just now");
-    }, 750);
+    const { data, error } = await api.GET("/events");
+    if (error) {
+      setLoadState("stale");
+      return;
+    }
+    setEvents((Array.isArray(data) ? data : []).map(toRow));
+    setLoadState("ready");
+    setSynced("just now");
   }
 
+  React.useEffect(() => {
+    reload();
+  }, []);
+
   const rows = events.map((e) => {
-    const past = Date.parse(e.start_at) < NOW;
+    const past = Date.parse(e.start_at) < Date.now();
     const head = e.yes + e.extras;
     const full = e.capacity != null && head >= e.capacity;
     let status = { key: "open", label: "Open", Icon: Icons.Check };
@@ -209,9 +125,27 @@ export default function Screen() {
   const maybes = upcoming.reduce((n, r) => n + r.maybe, 0);
   const next = upcoming[0];
 
-  function remove(row) {
-    setEvents((list) => list.filter((e) => e.id !== row.id));
+  // Deletes through the generated client (AC-015); an event owned by another
+  // organiser is refused by the API (AC-016), so the list keeps it and shows why.
+  async function remove(row) {
+    setDeletingId(row.id);
+    setDeleteError(null);
+    const { error } = await api.DELETE("/events/{event_id}", {
+      params: { path: { event_id: row.id } },
+    });
+    setDeletingId(null);
     setConfirmId(null);
+    if (error) {
+      setDeleteError({
+        title: row.title,
+        message:
+          typeof error === "object" && typeof error.detail === "string"
+            ? error.detail
+            : "This event could not be deleted.",
+      });
+      return;
+    }
+    setEvents((list) => list.filter((e) => e.id !== row.id));
     setNotice({ title: row.title, rsvps: row.yes + row.no + row.maybe });
   }
 
@@ -345,6 +279,34 @@ export default function Screen() {
             <button
               type="button"
               onClick={() => setNotice(null)}
+              aria-label="Dismiss this message"
+              className="shrink-0 p-1"
+              style={{ color: grey }}
+            >
+              <Icons.X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {/* Deletion refused */}
+        {deleteError && (
+          <div
+            role="alert"
+            className="obs-in mt-6 flex items-start gap-3 border-2 border-l-[6px] px-4 py-3"
+            style={{ borderColor: hair, borderLeftColor: accent, borderRadius: brand.radius }}
+          >
+            <Icons.AlertCircle
+              className="mt-0.5 h-5 w-5 shrink-0"
+              aria-hidden="true"
+              style={{ color: accent }}
+            />
+            <p className="flex-1 text-sm leading-relaxed">
+              <span className="font-semibold">{deleteError.title}</span> was not deleted:{" "}
+              {deleteError.message}
+            </p>
+            <button
+              type="button"
+              onClick={() => setDeleteError(null)}
               aria-label="Dismiss this message"
               className="shrink-0 p-1"
               style={{ color: grey }}
@@ -592,7 +554,7 @@ export default function Screen() {
                         <TD className="px-3 py-3">
                           <button
                             type="button"
-                            onClick={() => navigate("event-detail")}
+                            onClick={() => openEvent(row)}
                             className="text-left text-[15px] font-semibold leading-snug underline-offset-4 hover:underline"
                             style={{ color: ink }}
                           >
@@ -653,10 +615,19 @@ export default function Screen() {
                               type="button"
                               className={`${btnBase} bg-white`}
                               style={{ borderColor: ink, color: ink, borderRadius: brand.radius }}
-                              onClick={() => navigate("event-detail")}
+                              onClick={() => openEvent(row)}
                             >
                               Open
                               <Icons.ChevronRight className="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                            <Button
+                              type="button"
+                              className={`${btnBase} bg-white`}
+                              style={{ borderColor: ink, color: ink, borderRadius: brand.radius }}
+                              onClick={() => editEvent(row)}
+                            >
+                              <Icons.Edit className="h-4 w-4" aria-hidden="true" />
+                              <span className="sr-only sm:not-sr-only">Edit</span>
                             </Button>
                             <Button
                               type="button"
@@ -709,16 +680,18 @@ export default function Screen() {
                                 </Button>
                                 <Button
                                   type="button"
+                                  disabled={deletingId === row.id}
                                   className={`${btnBase} font-semibold hover:opacity-90`}
                                   style={{
                                     backgroundColor: accent,
                                     borderColor: accent,
                                     color: "#ffffff",
                                     borderRadius: brand.radius,
+                                    opacity: deletingId === row.id ? 0.6 : 1,
                                   }}
                                   onClick={() => remove(row)}
                                 >
-                                  Delete event and RSVPs
+                                  {deletingId === row.id ? "Deleting…" : "Delete event and RSVPs"}
                                 </Button>
                               </div>
                             </div>

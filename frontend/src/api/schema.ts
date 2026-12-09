@@ -96,10 +96,100 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Events
+         * @description The signed-in organiser's own events, upcoming first then past, each with its
+         *     Yes/No/Maybe counts (AC-017): never another organiser's events (AC-018, NFR-009).
+         *
+         *     Upcoming events are ordered soonest first; past events follow, most recently
+         *     happened first. An empty list is a normal, successful result, not an error.
+         */
+        get: operations["list_events_events_get"];
         put?: never;
         /** Create Event */
         post: operations["create_event_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Event */
+        get: operations["get_event_events__event_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Event */
+        delete: operations["delete_event_events__event_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Event
+         * @description Applies the same validation rules as creation (AC-012) to any field sent, scoped
+         *     to the caller's own event (AC-013): an event owned by another organiser is
+         *     invisible, so it can never be reached to edit.
+         *
+         *     Validates the merge of the sent fields with the event's current ones (not the
+         *     sent fields alone): a field left out keeps its existing, already-valid value, so
+         *     only what actually changes needs to pass.
+         */
+        patch: operations["update_event_events__event_id__patch"];
+        trace?: never;
+    };
+    "/events/{event_id}/rsvp-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set Rsvp Status
+         * @description Closes or reopens RSVPs for the caller's own event (AC-031, AC-032), scoped to
+         *     the caller's own event the same way every other `/events/{id}` route is
+         *     (`_owned_event`): an event owned by another organiser is invisible, so it can
+         *     never be reached to toggle (AC-031, AC-032 "non-owner" cases).
+         *
+         *     Closing is always allowed (AC-031). Reopening is refused once the event's start
+         *     time, read in its own timezone, has already passed (AC-032): a closed event past
+         *     its start stays closed forever.
+         */
+        patch: operations["set_rsvp_status_events__event_id__rsvp_status_patch"];
+        trace?: never;
+    };
+    "/public/events/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Public Event
+         * @description GET /public/events/{token} (AC-019, AC-020, AC-021): a guest's view of an event.
+         *
+         *     Looked up by its public token only, never its id, and open to anyone (no
+         *     sign-in, AC-019). date and time are already kept exactly as the organiser
+         *     entered them in the event's own timezone (never converted to UTC), so they are
+         *     returned verbatim (AC-019). Nothing about RSVPs (counts, names, emails) is ever
+         *     read or exposed here (AC-020, NFR-008). An unknown token gets the same
+         *     not-found message as any other lookup failure (AC-021).
+         */
+        get: operations["get_public_event_public_events__token__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -188,6 +278,53 @@ export interface components {
             /** Publictoken */
             publicToken: string;
         };
+        /**
+         * EventSummary
+         * @description One entry of GET /events: an owned event's date, title and its Yes/No/Maybe
+         *     response counts (AC-017), listed upcoming first then past (AC-018 keeps this to
+         *     only the signed-in organiser's own events).
+         */
+        EventSummary: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Date */
+            date: string;
+            /** Time */
+            time: string;
+            /** Timezone */
+            timezone: string;
+            /** Yescount */
+            yesCount: number;
+            /** Nocount */
+            noCount: number;
+            /** Maybecount */
+            maybeCount: number;
+        };
+        /**
+         * EventUpdateRequest
+         * @description What PATCH /events/{id} takes: any subset of an event's fields to change
+         *     (AC-012). Every field is optional here (unlike EventCreateRequest): only the
+         *     fields the organiser actually sends are changed, everything else on the event
+         *     stays as it was. The same validation rules as creation apply to any field sent.
+         */
+        EventUpdateRequest: {
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Location */
+            location?: string | null;
+            /** Date */
+            date?: string | null;
+            /** Time */
+            time?: string | null;
+            /** Timezone */
+            timezone?: string | null;
+            /** Capacity */
+            capacity?: number | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -204,6 +341,52 @@ export interface components {
         LoginResponse: {
             /** Token */
             token: string;
+        };
+        /**
+         * PublicEventResponse
+         * @description What GET /public/events/{token} returns: everything a guest needs to read the
+         *     event and decide whether to RSVP, with the date and time shown in the event's own
+         *     timezone (AC-019) and nothing about who else has responded (AC-020).
+         */
+        PublicEventResponse: {
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /** Location */
+            location: string;
+            /** Date */
+            date: string;
+            /** Time */
+            time: string;
+            /** Timezone */
+            timezone: string;
+            /** Isopen */
+            isOpen: boolean;
+        };
+        /**
+         * RsvpStatusRequest
+         * @description What PATCH /events/{id}/rsvp-status takes: the RSVP state the organiser wants
+         *     the event to be in (AC-031, AC-032).
+         */
+        RsvpStatusRequest: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "closed";
+        };
+        /**
+         * RsvpStatusResponse
+         * @description What PATCH /events/{id}/rsvp-status returns: the event and whether it now
+         *     accepts RSVPs (AC-031, AC-032), the same flag the public page reads (AC-020's
+         *     sibling `is_open` on PublicEventResponse).
+         */
+        RsvpStatusResponse: {
+            /** Id */
+            id: string;
+            /** Isopen */
+            isOpen: boolean;
         };
         /**
          * SignInRequest
@@ -437,6 +620,26 @@ export interface operations {
             };
         };
     };
+    list_events_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventSummary"][];
+                };
+            };
+        };
+    };
     create_event_events_post: {
         parameters: {
             query?: never;
@@ -461,6 +664,216 @@ export interface operations {
             };
             /** @description The date/time field is invalid: it must be in the future. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_event_events__event_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventResponse"];
+                };
+            };
+            /** @description Event not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_event_events__event_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Event not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_event_events__event_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventResponse"];
+                };
+            };
+            /** @description The date/time field is invalid: it must be in the future. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Event not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_rsvp_status_events__event_id__rsvp_status_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RsvpStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RsvpStatusResponse"];
+                };
+            };
+            /** @description RSVPs cannot be reopened: this event's start time has already passed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Event not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_public_event_public_events__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicEventResponse"];
+                };
+            };
+            /** @description This event could not be found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -2,8 +2,8 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
@@ -59,3 +59,32 @@ class Event(Base):
     # Long, random and unrelated to the event's id or creation order (AC-009, NFR-007,
     # TC-032): generated with secrets.token_urlsafe, never derived from anything above.
     public_token: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    # Whether the event currently accepts RSVPs (US-012): the organiser toggles this
+    # manually with PATCH /events/{id}/rsvp-status; new events start open.
+    is_rsvp_open: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    # Deleting an event permanently removes every RSVP and its guest personal data
+    # (US-006, AC-015): cascade="all, delete-orphan" has SQLAlchemy delete the rows
+    # itself, so it holds on SQLite too, which does not enforce the ondelete="CASCADE"
+    # on the column below unless foreign keys are turned on.
+    rsvps: Mapped[list["Rsvp"]] = relationship(back_populates="event", cascade="all, delete-orphan")
+
+
+class Rsvp(Base):
+    """A guest's response to an event's public invite (US-006's sibling guest-list
+    stories): removed in full, along with the guest's name and email, the moment its
+    event is deleted (AC-015).
+    """
+
+    __tablename__ = "rsvps"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, nullable=False)
+    event_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("events.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    response: Mapped[str] = mapped_column(String(5), nullable=False)
+    extra_guests: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    event: Mapped["Event"] = relationship(back_populates="rsvps")

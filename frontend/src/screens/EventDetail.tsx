@@ -1,11 +1,13 @@
 // @ts-nocheck -- generated from the approved design under its JS runtime contract; not hand-written TypeScript.
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import React from "react";
+import { useSearchParams } from "react-router-dom";
 
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
 import { DataTable } from "@/blocks";
 
 const { Button, Separator } = UI;
@@ -123,14 +125,69 @@ const CSS = `
 
 export default function Screen() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const eventId = searchParams.get("id") ?? EVENT.id;
   const RULE = "2px solid " + brand.primaryColor;
   const [mode, setMode] = React.useState("ready");
   const [filter, setFilter] = React.useState("all");
   const [open, setOpen] = React.useState(true);
   const [confirming, setConfirming] = React.useState(false);
+  const [deleting, setDeleting] = React.useState(false);
   const [deleted, setDeleted] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState("");
   const [notice, setNotice] = React.useState("");
+  const [rsvpBusy, setRsvpBusy] = React.useState(false);
+  const [rsvpError, setRsvpError] = React.useState("");
   const cancelRef = React.useRef(null);
+
+  // Closes or reopens RSVPs through the generated client (AC-031, AC-032); reopening
+  // after the event's start time is refused by the API and shown instead of flipping.
+  async function toggleRsvpStatus() {
+    setRsvpBusy(true);
+    setRsvpError("");
+    const nextStatus = open ? "closed" : "open";
+    const { data, error } = await api.PATCH("/events/{event_id}/rsvp-status", {
+      params: { path: { event_id: eventId } },
+      body: { status: nextStatus },
+    });
+    setRsvpBusy(false);
+    if (error) {
+      setRsvpError(
+        typeof error === "object" && typeof error.detail === "string"
+          ? error.detail
+          : "RSVPs could not be updated.",
+      );
+      return;
+    }
+    setOpen(data.isOpen);
+    setNotice(
+      data.isOpen
+        ? "RSVPs reopened. Guests can answer again."
+        : "RSVPs closed. The guest page stopped accepting answers.",
+    );
+  }
+
+  // Deletes the event through the generated client (AC-015); another organiser's
+  // event is refused by the API (AC-016) and its message is shown instead of closing.
+  async function confirmDelete() {
+    setDeleting(true);
+    const { error } = await api.DELETE("/events/{event_id}", {
+      params: { path: { event_id: eventId } },
+    });
+    setDeleting(false);
+    if (error) {
+      setConfirming(false);
+      setDeleteError(
+        typeof error === "object" && typeof error.detail === "string"
+          ? error.detail
+          : "This event could not be deleted.",
+      );
+      return;
+    }
+    setConfirming(false);
+    setDeleteError("");
+    setDeleted(true);
+  }
 
   React.useEffect(() => {
     if (mode !== "loading") return;
@@ -243,6 +300,17 @@ export default function Screen() {
             </Button>
           </div>
         </header>
+
+        {deleteError ? (
+          <p
+            role="alert"
+            className="flex items-center gap-2 px-3 py-2 text-sm"
+            style={{ border: "2px solid " + brand.accentColor, borderRadius: brand.radius }}
+          >
+            <AlertCircle size={14} aria-hidden="true" style={{ color: brand.accentColor }} />
+            {deleteError}
+          </p>
+        ) : null}
 
         <dl
           className="grid grid-cols-1 gap-x-8 gap-y-4 py-4 sm:grid-cols-2 lg:grid-cols-4"
@@ -395,19 +463,18 @@ export default function Screen() {
                   </p>
                 </div>
                 <div>
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setOpen(!open);
-                      setNotice(
-                        open
-                          ? "RSVPs closed. The guest page stopped accepting answers."
-                          : "RSVPs reopened. Guests can answer again.",
-                      );
-                    }}
-                  >
+                  <Button variant="secondary" disabled={rsvpBusy} onClick={toggleRsvpStatus}>
                     {open ? "Close RSVPs" : "Reopen RSVPs"}
                   </Button>
+                  {rsvpError ? (
+                    <p
+                      role="alert"
+                      className="mt-2 flex items-center gap-2 text-sm"
+                      style={{ color: brand.accentColor }}
+                    >
+                      <AlertCircle size={14} aria-hidden="true" /> {rsvpError}
+                    </p>
+                  ) : null}
                 </div>
               </section>
             </div>
@@ -566,19 +633,18 @@ export default function Screen() {
               </Button>
               <button
                 type="button"
-                onClick={() => {
-                  setConfirming(false);
-                  setDeleted(true);
-                }}
+                disabled={deleting}
+                onClick={confirmDelete}
                 className={"min-h-[44px] px-4 text-sm font-bold " + focus}
                 style={{
                   backgroundColor: brand.accentColor,
                   color: brand.backgroundColor,
                   borderRadius: brand.radius,
                   outlineColor: brand.primaryColor,
+                  opacity: deleting ? 0.6 : 1,
                 }}
               >
-                Delete event
+                {deleting ? "Deleting…" : "Delete event"}
               </button>
             </div>
           </div>

@@ -5,6 +5,8 @@ generated route returns until it has been implemented. Every model is an ApiMode
 so its JSON uses camelCase names (app/api_model.py).
 """
 
+from typing import Literal
+
 from app.api_model import ApiModel
 
 
@@ -87,6 +89,22 @@ class EventCreateRequest(ApiModel):
     capacity: int | None = None
 
 
+class EventUpdateRequest(ApiModel):
+    """What PATCH /events/{id} takes: any subset of an event's fields to change
+    (AC-012). Every field is optional here (unlike EventCreateRequest): only the
+    fields the organiser actually sends are changed, everything else on the event
+    stays as it was. The same validation rules as creation apply to any field sent.
+    """
+
+    title: str | None = None
+    description: str | None = None
+    location: str | None = None
+    date: str | None = None
+    time: str | None = None
+    timezone: str | None = None
+    capacity: int | None = None
+
+
 class EventResponse(ApiModel):
     """What POST /events returns: the stored event and its unique, hard-to-guess public
     link (AC-009, NFR-007).
@@ -101,3 +119,54 @@ class EventResponse(ApiModel):
     timezone: str
     capacity: int | None = None
     public_token: str
+
+
+class PublicEventResponse(ApiModel):
+    """What GET /public/events/{token} returns: everything a guest needs to read the
+    event and decide whether to RSVP, with the date and time shown in the event's own
+    timezone (AC-019) and nothing about who else has responded (AC-020).
+    """
+
+    title: str
+    description: str | None = None
+    location: str
+    date: str
+    time: str
+    timezone: str
+    # Whether the organiser is still accepting RSVPs (FR-8): guests see this instead
+    # of any count, so the page can explain a closed event without naming anyone.
+    is_open: bool
+
+
+class RsvpStatusRequest(ApiModel):
+    """What PATCH /events/{id}/rsvp-status takes: the RSVP state the organiser wants
+    the event to be in (AC-031, AC-032).
+    """
+
+    status: Literal["open", "closed"]
+
+
+class RsvpStatusResponse(ApiModel):
+    """What PATCH /events/{id}/rsvp-status returns: the event and whether it now
+    accepts RSVPs (AC-031, AC-032), the same flag the public page reads (AC-020's
+    sibling `is_open` on PublicEventResponse).
+    """
+
+    id: str
+    is_open: bool
+
+
+class EventSummary(ApiModel):
+    """One entry of GET /events: an owned event's date, title and its Yes/No/Maybe
+    response counts (AC-017), listed upcoming first then past (AC-018 keeps this to
+    only the signed-in organiser's own events).
+    """
+
+    id: str
+    title: str
+    date: str
+    time: str
+    timezone: str
+    yes_count: int
+    no_count: int
+    maybe_count: int

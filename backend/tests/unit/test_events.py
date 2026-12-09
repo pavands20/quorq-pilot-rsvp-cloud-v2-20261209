@@ -16,11 +16,25 @@ from app.errors import (
     EVENT_CAPACITY_INVALID,
     EVENT_DESCRIPTION_TOO_LONG,
     EVENT_LOCATION_TOO_LONG,
+    EVENT_NOT_FOUND,
+    EVENT_RSVP_REOPEN_AFTER_START,
     EVENT_START_IN_PAST,
     EVENT_TITLE_TOO_LONG,
+    PUBLIC_EVENT_NOT_FOUND,
 )
-from app.routers.events import create_event, event_starts_in_the_future, validate_event_fields
-from app.schemas import EventCreateRequest
+from app.models import Event, Rsvp
+from app.routers.events import (
+    create_event,
+    delete_event,
+    event_starts_in_the_future,
+    get_event,
+    get_public_event,
+    list_events,
+    set_rsvp_status,
+    update_event,
+    validate_event_fields,
+)
+from app.schemas import EventCreateRequest, EventUpdateRequest, RsvpStatusRequest
 
 FUTURE_DATE = "2027-06-15"
 FUTURE_TIME = "18:00"
@@ -152,3 +166,345 @@ def test_ac011_creating_an_event_with_a_past_start_is_refused(db_session: Sessio
         create_event(_valid_request(date="2020-01-01", time="10:00"), organiser, db_session)
 
     assert excinfo.value.status_code == EVENT_START_IN_PAST[0]
+
+
+def test_ac012_edits_to_an_owned_event_are_saved(db_session: Session) -> None:
+    organiser = _organiser(db_session)
+    created = create_event(_valid_request(), organiser, db_session)
+
+    updated = update_event(
+        created.id,
+        EventUpdateRequest(title="Updated Title", capacity=200),
+        organiser,
+        db_session,
+    )
+
+    assert updated.title == "Updated Title"
+    assert updated.capacity == 200
+    # Fields not sent keep their original values.
+    assert updated.location == "123 Main St, Springfield"
+
+
+def test_ac012_rejects_an_out_of_range_capacity_and_keeps_the_original(
+    db_session: Session,
+) -> None:
+    organiser = _organiser(db_session)
+    created = create_event(_valid_request(capacity=50), organiser, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        update_event(created.id, EventUpdateRequest(capacity=0), organiser, db_session)
+
+    assert excinfo.value.status_code == EVENT_CAPACITY_INVALID[0]
+    unchanged = get_event(created.id, organiser, db_session)
+    assert unchanged.capacity == 50
+
+
+def test_ac012_rejects_a_title_longer_than_120_characters_on_edit(db_session: Session) -> None:
+    organiser = _organiser(db_session)
+    created = create_event(_valid_request(), organiser, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        update_event(created.id, EventUpdateRequest(title="A" * 121), organiser, db_session)
+
+    assert excinfo.value.status_code == EVENT_TITLE_TOO_LONG[0]
+
+
+def test_ac012_rejects_a_past_start_time_on_edit(db_session: Session) -> None:
+    organiser = _organiser(db_session)
+    created = create_event(_valid_request(), organiser, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        update_event(
+            created.id,
+            EventUpdateRequest(date="2020-01-01", time="10:00"),
+            organiser,
+            db_session,
+        )
+
+    assert excinfo.value.status_code == EVENT_START_IN_PAST[0]
+
+
+def test_ac013_viewing_another_organisers_event_is_refused(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    stranger = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        get_event(created.id, stranger, db_session)
+
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+
+
+def test_ac013_editing_another_organisers_event_is_refused(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    stranger = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        update_event(created.id, EventUpdateRequest(title="Hacked Title"), stranger, db_session)
+
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+    unchanged = get_event(created.id, owner, db_session)
+    assert unchanged.title == "Annual Charity Gala"
+
+
+def test_ac015_deleting_an_event_removes_it_and_its_public_link(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+    public_token = created.public_token
+
+    delete_event(created.id, owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        get_event(created.id, owner, db_session)
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+    assert db_session.query(Rsvp).filter_by(event_id=created.id).first() is None
+    assert db_session.query(Event).filter_by(public_token=public_token).first() is None
+
+
+def test_ac015_deleting_an_event_cascades_to_its_rsvps(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+    db_session.add(
+        Rsvp(
+            id=str(uuid4()),
+            event_id=created.id,
+            name="Maria",
+            email="maria@example.com",
+            response="yes",
+            extra_guests=0,
+        )
+    )
+    db_session.commit()
+
+    delete_event(created.id, owner, db_session)
+    db_session.commit()
+
+    assert db_session.query(Rsvp).filter_by(event_id=created.id).count() == 0
+
+
+def test_ac015_deleting_an_already_deleted_event_is_not_found(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    delete_event(created.id, owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        delete_event(created.id, owner, db_session)
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+
+
+def test_ac016_deleting_another_organisers_event_is_refused(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    stranger = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        delete_event(created.id, stranger, db_session)
+
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+    unchanged = get_event(created.id, owner, db_session)
+    assert unchanged.title == "Annual Charity Gala"
+
+
+def _add_rsvps(db_session: Session, event_id: str, **counts: int) -> None:
+    for response, count in counts.items():
+        for _ in range(count):
+            db_session.add(
+                Rsvp(
+                    id=str(uuid4()),
+                    event_id=event_id,
+                    name="Guest",
+                    email="guest@example.com",
+                    response=response,
+                    extra_guests=0,
+                )
+            )
+    db_session.commit()
+
+
+def test_ac017_lists_only_the_callers_events_upcoming_first_then_past(
+    db_session: Session,
+) -> None:
+    organiser = _organiser(db_session)
+    past = Event(
+        id=str(uuid4()),
+        organiser_id=organiser.id,
+        title="Past Picnic",
+        description=None,
+        location="Park",
+        date="2020-01-10",
+        time="10:00",
+        timezone=TIMEZONE,
+        capacity=None,
+        public_token=str(uuid4()),
+    )
+    db_session.add(past)
+    db_session.commit()
+    soon = create_event(
+        _valid_request(title="Spring Gala", date="2027-03-15", time="18:00"),
+        organiser,
+        db_session,
+    )
+    create_event(
+        _valid_request(title="Summer BBQ", date="2027-06-01", time="12:00"),
+        organiser,
+        db_session,
+    )
+    _add_rsvps(db_session, past.id, yes=5, no=2, maybe=1)
+    _add_rsvps(db_session, soon.id, yes=3, no=1, maybe=2)
+
+    results = list_events(organiser, db_session)
+
+    assert [event.title for event in results] == ["Spring Gala", "Summer BBQ", "Past Picnic"]
+    by_title = {event.title: event for event in results}
+    assert (by_title["Spring Gala"].yes_count, by_title["Spring Gala"].no_count) == (3, 1)
+    assert by_title["Spring Gala"].maybe_count == 2
+    assert (by_title["Summer BBQ"].yes_count, by_title["Summer BBQ"].no_count) == (0, 0)
+    assert by_title["Summer BBQ"].maybe_count == 0
+    assert (by_title["Past Picnic"].yes_count, by_title["Past Picnic"].no_count) == (5, 2)
+    assert by_title["Past Picnic"].maybe_count == 1
+
+
+def test_ac017_an_organiser_with_no_events_gets_an_empty_list(db_session: Session) -> None:
+    organiser = _organiser(db_session)
+
+    assert list_events(organiser, db_session) == []
+
+
+def test_ac018_another_organisers_events_never_appear(db_session: Session) -> None:
+    mine = _organiser(db_session)
+    other = _organiser(db_session)
+    create_event(_valid_request(title="Mine"), mine, db_session)
+    create_event(_valid_request(title="Theirs"), other, db_session)
+
+    results = list_events(mine, db_session)
+
+    assert [event.title for event in results] == ["Mine"]
+
+
+def test_ac019_public_lookup_returns_the_full_event_in_its_own_timezone(
+    db_session: Session,
+) -> None:
+    organiser = _organiser(db_session)
+    created = create_event(_valid_request(title="Annual Tea Party"), organiser, db_session)
+
+    public = get_public_event(created.public_token, db_session)
+
+    assert public.title == "Annual Tea Party"
+    assert public.date == FUTURE_DATE
+    assert public.time == FUTURE_TIME
+    assert public.timezone == TIMEZONE
+    assert public.location == "123 Main St, Springfield"
+    assert public.description == "A night of fundraising and fun"
+
+
+def test_ac020_public_lookup_never_includes_attendee_data(db_session: Session) -> None:
+    organiser = _organiser(db_session)
+    created = create_event(_valid_request(), organiser, db_session)
+    db_session.add(
+        Rsvp(
+            id=str(uuid4()),
+            event_id=created.id,
+            name="Maria",
+            email="maria@example.com",
+            response="yes",
+            extra_guests=0,
+        )
+    )
+    db_session.commit()
+
+    public = get_public_event(created.public_token, db_session)
+
+    body = public.model_dump()
+    assert "Maria" not in str(body)
+    assert "maria@example.com" not in str(body)
+    assert not hasattr(public, "yes_count")
+    assert not hasattr(public, "attendee_count")
+
+
+def test_ac021_public_lookup_of_an_unknown_token_is_refused(db_session: Session) -> None:
+    with pytest.raises(HTTPException) as excinfo:
+        get_public_event("no-such-token", db_session)
+
+    assert excinfo.value.status_code == PUBLIC_EVENT_NOT_FOUND[0]
+
+
+def test_ac031_closing_an_open_event_marks_it_closed(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    result = set_rsvp_status(created.id, RsvpStatusRequest(status="closed"), owner, db_session)
+
+    assert result.is_open is False
+    public = get_public_event(created.public_token, db_session)
+    assert public.is_open is False
+
+
+def test_ac031_closing_another_organisers_event_is_refused(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    stranger = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        set_rsvp_status(created.id, RsvpStatusRequest(status="closed"), stranger, db_session)
+
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+    public = get_public_event(created.public_token, db_session)
+    assert public.is_open is True
+
+
+def test_ac032_reopening_a_future_closed_event_lets_guests_answer_again(
+    db_session: Session,
+) -> None:
+    owner = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+    set_rsvp_status(created.id, RsvpStatusRequest(status="closed"), owner, db_session)
+
+    result = set_rsvp_status(created.id, RsvpStatusRequest(status="open"), owner, db_session)
+
+    assert result.is_open is True
+    public = get_public_event(created.public_token, db_session)
+    assert public.is_open is True
+
+
+def test_ac032_reopening_is_refused_once_the_start_time_has_passed(
+    db_session: Session,
+) -> None:
+    owner = _organiser(db_session)
+    past = Event(
+        id=str(uuid4()),
+        organiser_id=owner.id,
+        title="Already Happened",
+        description=None,
+        location="Park",
+        date="2020-01-10",
+        time="10:00",
+        timezone=TIMEZONE,
+        capacity=None,
+        public_token=str(uuid4()),
+        is_rsvp_open=False,
+    )
+    db_session.add(past)
+    db_session.commit()
+
+    with pytest.raises(HTTPException) as excinfo:
+        set_rsvp_status(past.id, RsvpStatusRequest(status="open"), owner, db_session)
+
+    assert excinfo.value.status_code == EVENT_RSVP_REOPEN_AFTER_START[0]
+    public = get_public_event(past.public_token, db_session)
+    assert public.is_open is False
+
+
+def test_ac032_reopening_another_organisers_event_is_refused(db_session: Session) -> None:
+    owner = _organiser(db_session)
+    stranger = _organiser(db_session)
+    created = create_event(_valid_request(), owner, db_session)
+    set_rsvp_status(created.id, RsvpStatusRequest(status="closed"), owner, db_session)
+
+    with pytest.raises(HTTPException) as excinfo:
+        set_rsvp_status(created.id, RsvpStatusRequest(status="open"), stranger, db_session)
+
+    assert excinfo.value.status_code == EVENT_NOT_FOUND[0]
+    public = get_public_event(created.public_token, db_session)
+    assert public.is_open is False
