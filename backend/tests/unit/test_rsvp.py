@@ -17,6 +17,7 @@ from app.auth import ORGANISER_ROLE, ensure_user, find_user
 from app.errors import (
     PUBLIC_EVENT_NOT_FOUND,
     RSVP_CLOSED,
+    RSVP_EVENT_FULL,
     RSVP_EXTRA_GUESTS_INVALID,
     RSVP_INVALID_EMAIL,
     RSVP_NAME_REQUIRED,
@@ -296,3 +297,131 @@ def test_ac027_a_previously_unused_email_creates_a_separate_entry(
     assert len(rows) == 2
     emails = {row.email for row in rows}
     assert emails == {"alice@example.com", "bob@example.com"}
+
+
+def test_ac028_a_new_yes_is_refused_once_capacity_is_reached(db_session: Session) -> None:
+    created, _owner = _event(db_session, capacity=3)
+    submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Alice", email="alice@example.com", response="yes", extra_guests=0),
+        db_session,
+    )
+    submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Bob", email="bob@example.com", response="yes", extra_guests=1),
+        db_session,
+    )
+
+    with pytest.raises(HTTPException) as excinfo:
+        submit_guest_rsvp(
+            created.public_token,
+            RsvpRequest(
+                name="Charlie", email="charlie@example.com", response="yes", extra_guests=0
+            ),
+            db_session,
+        )
+
+    assert excinfo.value.status_code == RSVP_EVENT_FULL[0]
+    rows = db_session.scalars(select(Rsvp).where(Rsvp.event_id == created.id)).all()
+    assert len(rows) == 2
+
+
+def test_ac028_increasing_extras_beyond_remaining_space_is_refused(db_session: Session) -> None:
+    created, _owner = _event(db_session, capacity=5)
+    submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Dana", email="dana@example.com", response="yes", extra_guests=1),
+        db_session,
+    )
+    submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Eli", email="eli@example.com", response="yes", extra_guests=1),
+        db_session,
+    )
+
+    with pytest.raises(HTTPException) as excinfo:
+        submit_guest_rsvp(
+            created.public_token,
+            RsvpRequest(name="Dana", email="dana@example.com", response="yes", extra_guests=3),
+            db_session,
+        )
+
+    assert excinfo.value.status_code == RSVP_EVENT_FULL[0]
+    stored = db_session.scalars(
+        select(Rsvp).where(Rsvp.event_id == created.id, Rsvp.email == "dana@example.com")
+    ).first()
+    assert stored is not None
+    assert stored.extra_guests == 1
+
+
+def test_ac028_re_submitting_the_same_yes_at_capacity_is_not_refused(db_session: Session) -> None:
+    created, _owner = _event(db_session, capacity=1)
+    first = submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Fay", email="fay@example.com", response="yes", extra_guests=0),
+        db_session,
+    )
+
+    second = submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Fay Gray", email="fay@example.com", response="yes", extra_guests=0),
+        db_session,
+    )
+
+    assert second.id == first.id
+    assert second.name == "Fay Gray"
+
+
+def test_ac029_a_no_is_still_accepted_once_capacity_is_reached(db_session: Session) -> None:
+    created, _owner = _event(db_session, capacity=1)
+    submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Ivy", email="ivy@example.com", response="yes", extra_guests=0),
+        db_session,
+    )
+
+    result = submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Kim", email="kim@example.com", response="no"),
+        db_session,
+    )
+
+    assert result.response == "no"
+
+
+def test_ac029_a_maybe_is_still_accepted_once_capacity_is_reached(db_session: Session) -> None:
+    created, _owner = _event(db_session, capacity=1)
+    submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Nina", email="nina@example.com", response="yes", extra_guests=0),
+        db_session,
+    )
+
+    result = submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Pia", email="pia@example.com", response="maybe"),
+        db_session,
+    )
+
+    assert result.response == "maybe"
+
+
+def test_ac030_a_yes_is_never_refused_when_the_event_has_no_capacity(
+    db_session: Session,
+) -> None:
+    created, _owner = _event(db_session, capacity=None)
+    for i in range(50):
+        submit_guest_rsvp(
+            created.public_token,
+            RsvpRequest(name=f"Guest {i}", email=f"guest{i}@example.com", response="yes"),
+            db_session,
+        )
+
+    result = submit_guest_rsvp(
+        created.public_token,
+        RsvpRequest(name="Liam", email="liam@example.com", response="yes", extra_guests=5),
+        db_session,
+    )
+
+    assert result.response == "yes"
+    assert result.extra_guests == 5

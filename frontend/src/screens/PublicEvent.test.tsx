@@ -312,4 +312,29 @@ describe("PublicEvent screen", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("[AC-028] shows the event-full message when a Yes is refused for capacity", async () => {
+    mockGet.mockResolvedValue({
+      data: OPEN_EVENT,
+      error: undefined,
+      response: { status: 200 },
+    });
+    mockPost.mockResolvedValue({
+      data: undefined,
+      error: { detail: "This event is full." },
+      response: { status: 409 },
+    });
+    renderScreen();
+    await screen.findByText("Winter season launch");
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Dana Lane" } });
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "dana@example.com" },
+    });
+    fireEvent.click(screen.getByLabelText("yes"));
+    fireEvent.click(screen.getByRole("button", { name: "Submit RSVP" }));
+
+    expect(await screen.findByText("This event is full.")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
 });

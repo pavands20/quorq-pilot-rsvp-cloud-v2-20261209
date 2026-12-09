@@ -502,6 +502,25 @@ def _validate_rsvp_fields(body: RsvpRequest) -> int:
     return body.extra_guests
 
 
+def _check_capacity(
+    session: Session, event: Event, extra_guests: int, existing: Rsvp | None
+) -> None:
+    """Raises RSVP_EVENT_FULL (AC-028) when this Yes would push the event's Yes
+    headcount (Yes answers plus their extra guests) past its capacity. The guest's
+    own prior headcount, if they already have a Yes answer, is excluded from the
+    current total so re-submitting the same numbers is never refused (AC-029's
+    sibling: capacity never blocks No/Maybe, and never blocks staying the same).
+    """
+    rsvps = session.scalars(select(Rsvp).where(Rsvp.event_id == event.id)).all()
+    current_total = sum(
+        1 + r.extra_guests
+        for r in rsvps
+        if r.response == "yes" and (existing is None or r.id != existing.id)
+    )
+    if current_total + 1 + extra_guests > event.capacity:
+        raise HTTPException(*RSVP_EVENT_FULL)
+
+
 @public_router.post(
     "/{token}/rsvp",
     status_code=status.HTTP_201_CREATED,
@@ -539,6 +558,8 @@ def submit_guest_rsvp(
     existing = session.scalars(
         select(Rsvp).where(Rsvp.event_id == event.id, Rsvp.email == body.email)
     ).first()
+    if body.response == "yes" and event.capacity is not None:
+        _check_capacity(session, event, extra_guests, existing)
     if existing is not None:
         existing.name = name
         existing.response = body.response
