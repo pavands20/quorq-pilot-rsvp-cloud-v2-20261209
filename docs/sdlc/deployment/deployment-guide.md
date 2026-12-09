@@ -7,7 +7,11 @@ Pushes to `main` run `.github/workflows/deploy.yml`, which builds the API image 
 <!-- sdlc:auto:end how-it-deploys -->
 
 <!-- sdlc:auto:start environments -->
-_No environments recorded._
+| Name | Service | Runtime | Scaling | Environment |
+|---|---|---|---|---|
+| Web SPA Hosting | React build on S3 + CloudFront | Static assets | CDN edge cache | dev |
+| API Container | FastAPI on ECS Fargate (single task) | Python 3.12 + Uvicorn | Single task for demo scale; scale task count later | dev |
+| Database | Amazon RDS for PostgreSQL 16 | PostgreSQL 16 | Single instance with automated backups | dev |
 <!-- sdlc:auto:end environments -->
 
 <!-- sdlc:auto:start live -->
@@ -15,5 +19,12 @@ _Not deployed yet._
 <!-- sdlc:auto:end live -->
 
 <!-- sdlc:auto:start topology -->
-_No deployment topology recorded._
+```mermaid
+graph LR
+  n_Web_SPA_Hosting["Web SPA Hosting<br/>React build on S3 + CloudFront"]
+  n_API_Container["API Container<br/>FastAPI on ECS Fargate (single task)"]
+  n_Database["Database<br/>Amazon RDS for PostgreSQL 16"]
+  n_Web_SPA_Hosting -->|"HTTPS"| n_API_Container
+  n_API_Container -->|"PostgreSQL/TLS"| n_Database
+```
 <!-- sdlc:auto:end topology -->
